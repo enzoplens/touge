@@ -2,6 +2,9 @@
 
 **[Play it in your browser](https://enzoplens.github.io/touge/)** · [Leia em português](README.pt-BR.md)
 
+> [!IMPORTANT]
+> **Hardware acceleration must be on in your browser.** It is on by default in Chrome, Edge, Brave, Firefox and Safari. If the game is slow or blurry, open the browser settings, search for "acceleration", turn it on and restart the browser. On laptops with two graphics cards, also choose High performance for the browser in Windows Settings > System > Display > Graphics.
+
 A night-time downhill race against a neural network that taught itself to drive and to drift. The game shows what the network sees, why it made each decision, and what changes when you switch part of it off.
 
 ![Drifting through a hairpin](docs/capa.jpg)

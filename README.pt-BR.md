@@ -2,6 +2,9 @@
 
 **[Jogar no navegador](https://enzoplens.github.io/touge/)** · [Read in English](README.md)
 
+> [!IMPORTANT]
+> **A aceleração por hardware precisa estar ligada no navegador.** Ela já vem ligada no Chrome, Edge, Brave, Firefox e Safari. Se o jogo ficar lento ou borrado, abra as configurações do navegador, procure por "aceleração", ligue e reinicie o navegador. Em notebook com duas placas de vídeo, escolha também Alto desempenho para o navegador em Configurações do Windows > Sistema > Tela > Elementos gráficos.
+
 Corrida de descida de serra, à noite e no navegador, contra uma rede neural que aprendeu a dirigir e a derrapar sozinha. O jogo mostra o que ela enxerga, por que tomou cada decisão e o que muda quando se desliga uma parte dela.
 
 ![A rede entrando de lado num grampo, com os sensores na pista](docs/cerebro.jpg)
