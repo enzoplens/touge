@@ -1,17 +1,17 @@
 import { createCar, placeCar, stepCar, speedOf, DT } from '../sim/car.js';
 import { buildTrack, SERRA } from '../sim/track.js';
 import { playableRoad } from '../sim/roads.js';
-import { SENSORS } from '../ai/sensors.js';
+import { SENSORS, sense } from '../ai/sensors.js';
 import { OUTPUTS, N_HID, createState, forward } from '../ai/net.js';
 import { neuralDriver, HOLD } from '../ai/driver.js';
-import { profileNet, newMask, foresee, copyCar, lapWith } from '../ai/explain.js';
+import { profileNet, newMask, foresee, copyCar, lapWith, recordLap, response } from '../ai/explain.js';
 import { createStage, PAINT, paintOf } from '../view/stage.js';
 import { createDash } from '../view/dash.js';
 import { createInput } from '../view/input.js';
 import { createAudio } from '../view/audio.js';
 import { createBrainView } from './brainview.js';
 import { loadTraining, myBrain, saveMyBrain, store, genColor, css, num, clock, signed } from './brains.js';
-import { lines, weightMap, minimap, history, gapChart } from './charts.js';
+import { lines, weightMap, minimap, history, gapChart, heatRoad, responseCurve } from './charts.js';
 import { createLab } from './lab.js';
 import { writeHow } from './how.js';
 
@@ -34,6 +34,8 @@ const S = { mode: 'menu', track: serra, runners: [], focus: 0, view: 'chase', sp
 window.__touge = { S, stage, T, input };
 
 const human = () => input.read();
+// No relógio, a rede final olha pelos sensores do SEU carro e diz o que faria. Ela não toca em nada.
+const advice = createState(), agree = { sum: 0, n: 0 };
 function runner(name, drive, { paint, weights = null, d = 0, color = [1, 1, 1], lights = true } = {}) {
   const car = createCar(); placeCar(car, S.track, S.track.startS, d);
   return { name, drive, paint, weights, d, color, lights, car, ctl: { steer: 0, throttle: 0, brake: 0, handbrake: 0 }, times: new Float64Array(S.track.n + 1), mark: S.track.startS, finish: 0, crash: 0 };
@@ -56,6 +58,7 @@ function tick() {
     if (waiting && r.player) { if (ctl.throttle < 0.05) ctl = { ...ctl, handbrake: 1 }; else { S.phase = 'run'; } }
     if (r.player && S.mode === 'trial' && S.phase === 'run' && !r.finish) tape(ctl);
     if (waiting && r.ghost && S.phase !== 'run') return;
+    if (r.player && S.mode === 'trial' && S.phase === 'run' && !r.finish && (r.beat = (r.beat ?? 0) + 1) % 12 === 0) { sense(r.car, S.track, advice.x); const y = forward(T.final.weights, advice); agree.n++; agree.sum += Math.abs(r.car.steer - y[0]) < 0.35 && (ctl.brake > 0.1) === (y[2] > 0.1) ? 1 : 0; }
     stepCar(r.car, ctl, S.track);
     if (r.player && S.phase === 'run' && !r.finish) slide(r);
     const s = Math.floor(r.car.loc.s); while (r.mark < s && r.mark < S.track.n - 1) r.times[++r.mark] = S.clock + DT;
@@ -86,7 +89,7 @@ function finished(r) {
 function enter(mode, opts = {}) {
   if (S.mode === 'lab' && mode !== 'lab') lab.stop();
   S.mode = mode; document.body.dataset.mode = mode; $('#setup').hidden = $('#result').hidden = true; $('#how').hidden = mode !== 'how'; $('#count').textContent = ''; $('#labels').innerHTML = '';
-  document.body.classList.remove('showbrain', 'picking'); S.paused = false; S.speed = 1; S.phase = 'run'; S.focus = 0; S.mask = null; $('#gap').textContent = $('#place').textContent = '';
+  document.body.classList.remove('showbrain', 'picking'); S.paused = false; S.speed = 1; S.phase = 'run'; S.focus = 0; S.mask = null; $('#gap').textContent = $('#place').textContent = ''; $('#tour').hidden = true; stop = -1; $$('.lit').forEach((e) => e.classList.remove('lit'));
   ({ menu: enterMenu, brain: enterBrain, race: raceSetup, evolution: enterEvolution, lab: enterLab, trial: enterTrial, how: enterHow })[mode](opts);
   stage.cut();
 }
@@ -107,7 +110,7 @@ function enterBrain({ weights, value } = {}) {
 }
 function openBrain(w) {
   const p = profile(w); S.weights = w; S.mask = newMask(p); net.setNet(w, p); net.select(null); setRunners([aiRunner(w)]); S.runners[0].drive.mask = S.mask;
-  $('#offtest').innerHTML = $('#ranking').innerHTML = ''; showOff(); showDetail(); pause(false);
+  $('#offtest').innerHTML = $('#ranking').innerHTML = ''; S.lapRec = null; showOff(); showDetail(); pause(false);
 }
 function record(r) {
   const st = r.drive.state; S.hist.push({ car: copyCar(r.car), phase: r.drive.phase(), x: Float64Array.from(r.drive.raw), h: Float64Array.from(st.h), y: Float64Array.from(st.y), clock: S.clock });
@@ -120,7 +123,7 @@ function pause(on) {
 }
 const partName = (t, k) => (t === 'i' ? SENSORS[k].name : `Neurônio ${k + 1}`);
 const offParts = () => [...S.mask.inOff.entries()].filter((q) => q[1]).map(([k]) => ['i', k]).concat([...S.mask.hidOff.entries()].filter((q) => q[1]).map(([k]) => ['h', k]));
-function toggle(t, k) { const a = t === 'i' ? S.mask.inOff : S.mask.hidOff; a[k] ^= 1; showOff(); showDetail(); testOff(); }
+function toggle(t, k) { const a = t === 'i' ? S.mask.inOff : S.mask.hidOff; a[k] ^= 1; S.lapRec = null; showOff(); showDetail(); testOff(); }
 function showOff() { const l = offParts(); $('#offlist').innerHTML = l.map(([t, k]) => `<button type="button" data-off="${t}${k}">${partName(t, k)}: religar</button>`).join('') || '<span class="hint">Nenhuma peça desligada.</span>'; }
 const lapText = (q) => (q.finished ? `${clock(q.time)}, ${q.hits} ${q.hits === 1 ? 'batida' : 'batidas'}` : `não chegou (parou em ${num(q.s, 0)} m, ${q.hits} batidas)`);
 let whole = null;
@@ -149,6 +152,15 @@ function showDetail() {
   e.innerHTML = `<b></b><p></p>${n.t === 'o' ? '' : `<button type="button" data-toggle>${off ? 'Religar' : 'Desligar'}</button>`}`; e.querySelector('[data-toggle]')?.addEventListener('click', () => toggle(n.t, n.k)); fillDetail();
   $$('#b-outs button').forEach((b, k) => b.setAttribute('aria-pressed', k === net.output));
 }
+// Lente: a peça escolhida vista na volta inteira e, se for sensor, a curva de resposta dela.
+function lens(st) {
+  const n = net.selected ?? { t: 'o', k: net.output }; S.lapRec ??= recordLap(S.weights, offParts().length ? { ...S.mask, inOff: S.mask.inOff.slice(), hidOff: S.mask.hidOff.slice() } : null, S.track);
+  const key = n.t, k = n.k, car = S.paused && S.hist[S.cursor] ? S.hist[S.cursor].car : S.runners[0].car, name = n.t === 'i' ? SENSORS[k].name : n.t === 'h' ? `Neurônio ${k + 1}` : OUTPUTS[k].name;
+  heatRoad($('#heat'), S.track, S.lapRec.rows, (r) => r[key][k], car); $('#heat-note').textContent = `${name} ao longo da volta. Verde: positivo. Violeta: negativo. Escuro: perto de zero.`;
+  const sensor = n.t === 'i'; $('#resp').hidden = $('#resp-note').hidden = !sensor; if (!sensor) return;
+  const wide = k < 7 ? [0, 1] : k < 12 ? [-1.2, 1.2] : k === 12 ? [0, 1.6] : [-1.2, 1.2]; responseCurve($('#resp'), response(S.weights, st.x, k, ...wide), net.output, st.x[k], SENSORS[k].short);
+  $('#resp-note').textContent = `Se só este sensor mudasse agora, o comando ${OUTPUTS[net.output].name.toLowerCase()} seguiria esta curva. O ponto é o momento atual.`;
+}
 function fillDetail() { const q = net.selected && net.describe(net.selected, liveState()); if (!q) return; $('#detail b').textContent = `${q.title}: ${num(q.value, 2).replace('-', '\u2212')}`; $('#detail p').textContent = q.text; }
 const still = createState();
 // Parado no tempo, a rede é recalculada na hora com as peças desligadas de agora.
@@ -163,6 +175,24 @@ function showReasons(state) {
   const bar = (name, v) => `<div class="bar"><span>${name}</span><i><u style="${v >= 0 ? 'left:50%' : `right:50%`};width:${Math.min(50, Math.abs(v) / max * 50)}%;background:var(${v >= 0 ? '--vfd' : '--violet'})"></u></i><output>${signed(v)}</output></div>`;
   $('#reasons').innerHTML = `<p class="say"><b>${VERB[k](r.now)}</b>${why.length ? `, puxada por ${why.join(' e ')}` : ', perto do que faz em média'}.</p>` + r.top.map(([i, v]) => bar(SENSORS[i].name, v)).join('') + bar('Os outros 12', r.rest) + `<p class="sum">Em média ${signed(base)}, mais a soma das barras ${signed(r.total)}, dá o comando de agora: ${signed(r.now)}.</p>`;
 }
+
+// Passeio guiado: cinco paradas, com a rede de verdade congelada no meio de uma curva.
+const STOPS = [
+  ['Estes raios são os olhos dela. Cada um mede a que distância está o guard-rail. As faixas violeta avisam o quanto a estrada vira mais à frente.', null, 'drone'],
+  ['As medidas entram pela esquerda da rede. Cada linha multiplica um valor por um número aprendido, e cada bolinha do meio soma o que recebeu. À direita saem o volante e os pedais.', '#net'],
+  ['Aqui está o motivo desta decisão. Barra verde empurra para a direita, violeta para a esquerda. Somando todas, dá exatamente o quanto ela virou o volante.', '#reasons'],
+  ['Agora vou desligar o sensor que mais pesa. A linha verde na pista é o que ela faria inteira; a vermelha, sem ele.', '#offlist', null, 'cut'],
+  ['Ninguém programou esses números. Eles saíram de milhares de corridas em que os menos piores passaram adiante. Continue, toque em outras peças e tente fazê-la bater.', '#net', null, 'end'],
+];
+let stop = -1;
+async function tour(k) {
+  $$('.lit').forEach((e) => e.classList.remove('lit')); stop = k; $('#tour').hidden = k < 0; if (k < 0) return;
+  if (k === 0) { S.mask.inOff.fill(0); S.mask.hidOff.fill(0); S.lapRec = null; showOff(); $('#offtest').textContent = ''; net.output = 0; net.select(null); showDetail(); pause(false); relaunch(); let n = 0; while (S.runners[0].car.loc.s < 366 && n++ < 9000) tick(); pause(true); S.cursor = S.hist.length - 1; stage.cut(); }
+  const [text, q, view, act] = STOPS[k]; if (view) S.view = view; $('#tour p').textContent = text; $('#tour span').textContent = `${k + 1} de ${STOPS.length}`; $('#tour [data-next]').textContent = k === STOPS.length - 1 ? 'Continuar dirigindo' : 'Próximo';
+  if (act === 'cut') { const [i] = net.reasons(liveState()).top[0]; if (!S.mask.inOff[i]) toggle('i', i); net.select({ t: 'i', k: i }); showDetail(); }
+  const e = q && $(q); if (e) { e.classList.add('lit'); e.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+}
+$('#b-tour').addEventListener('click', () => tour(0)); $('#tour [data-next]').addEventListener('click', () => { if (stop < STOPS.length - 1) tour(stop + 1); else { tour(-1); pause(false); } }); $('#tour [data-end]').addEventListener('click', () => tour(-1));
 
 // Corrida ---------------------------------------------------------------------------------------
 let raceRoad = 'serra', rivalKey = null;
@@ -201,11 +231,11 @@ function enterTrial() {
   useTrack(serra); S.view = 'chase'; const best = store.read(GHOST), list = [runner('você', human, { paint: PAINT.player, color: [0.78, 0.7, 1] })]; list[0].player = true;
   if (withAi) { const r = aiRunner(T.final.weights, { name: 'IA final', color: [0.56, 0.96, 0.9] }); r.ghost = true; list.push(r); }
   if (best) { const g = runner('sua melhor', tapeDriver(best.tape), { paint: paintOf([0.62, 0.36, 1]), color: [0.62, 0.36, 1] }); g.ghost = true; list.push(g); }
-  setRunners(list); S.phase = 'ready'; $('#place').textContent = 'Acelere para largar';
+  mini.setNet(T.final.weights, profile(T.final.weights)); agree.sum = agree.n = 0; setRunners(list); S.phase = 'ready'; $('#place').textContent = 'Acelere para largar';
 }
 function trialResult() {
   if (S.mode !== 'trial') return; const a = S.runners[0], old = store.read(GHOST), record = !old || a.finish < old.time, tape = S.tape.slice(); if (record) store.write(GHOST, { time: a.finish, tape });
-  const e = $('#result'); e.innerHTML = `<h2>${clock(a.finish)}</h2><p>${record ? (old ? `Melhor volta, ${num(old.time - a.finish, 2)} s mais rápida que a anterior.` : 'Primeira volta guardada. Agora você corre contra ela.') : `Faltaram ${num(a.finish - old.time, 2)} s para a sua melhor, ${clock(old.time)}.`} A IA final faz ${clock(T.levels.at(-1).time)} aqui. ${slideText(a)}</p><div class="row"><button type="button" class="main" data-again>De novo</button><button type="button" data-ai aria-pressed="${withAi}">Fantasma da IA</button><button type="button" data-menu>Menu</button></div>`; e.hidden = false;
+  const e = $('#result'); e.innerHTML = `<h2>${clock(a.finish)}</h2><p>${record ? (old ? `Melhor volta, ${num(old.time - a.finish, 2)} s mais rápida que a anterior.` : 'Primeira volta guardada. Agora você corre contra ela.') : `Faltaram ${num(a.finish - old.time, 2)} s para a sua melhor, ${clock(old.time)}.`} A IA final faz ${clock(T.levels.at(-1).time)} aqui. ${slideText(a)}</p><p>Em ${num(agree.sum / Math.max(1, agree.n) * 100, 0)}% da volta, você e a rede fariam a mesma coisa com volante e freio.</p><div class="row"><button type="button" class="main" data-again>De novo</button><button type="button" data-ai aria-pressed="${withAi}">Fantasma da IA</button><button type="button" data-menu>Menu</button></div>`; e.hidden = false;
   e.querySelector('[data-again]').addEventListener('click', () => enter('trial')); e.querySelector('[data-menu]').addEventListener('click', () => enter('menu')); e.querySelector('[data-ai]').addEventListener('click', (q) => { withAi = !withAi; q.target.setAttribute('aria-pressed', withAi); });
 }
 
@@ -223,7 +253,7 @@ function evoPanel() {
   drawCurve($('#curve'), S.shown.map((c) => ({ x: c.gen, y: c.val.speed, color: css(genColor(scale(c.gen))), line: c.gen === showGen }))); weightMap($('#weights'), T.at(showGen).weights);
 }
 function drawCurve(canvas, marks = []) {
-  lines(canvas, { xMax: lastGen, yMax: 100, series: [{ name: 'média em estradas novas (km/h)', color: '#8ff6ea', width: 2.4, pts: T.checkpoints.map((c) => [c.gen, c.val.speed]) }, { name: 'tempo de lado (%)', color: '#b18cff', width: 2, pts: T.checkpoints.map((c) => [c.gen, c.val.driftPct]) }, { name: 'batidas por km', color: '#ff3b78', width: 1.6, pts: T.checkpoints.map((c) => [c.gen, c.val.hitsPerKm]) }], marks });
+  lines(canvas, { xMax: lastGen, yMax: 100, series: [{ name: 'média (km/h)', color: '#8ff6ea', width: 2.4, pts: T.checkpoints.map((c) => [c.gen, c.val.speed]) }, { name: 'de lado (%)', color: '#b18cff', width: 2, pts: T.checkpoints.map((c) => [c.gen, c.val.driftPct]) }, { name: 'batidas por km', color: '#ff3b78', width: 1.6, pts: T.checkpoints.map((c) => [c.gen, c.val.hitsPerKm]) }], marks });
 }
 $('#e-gen').addEventListener('input', (e) => { const c = T.checkpoints[+e.target.value]; showGen = c.gen; $('#e-genout').textContent = c.gen; weightMap($('#weights'), c.weights); drawCurve($('#curve'), [{ x: c.gen, y: c.val.speed, color: css(genColor(scale(c.gen))), line: true }]); });
 $('#e-gen').addEventListener('change', (e) => { S.picked = +e.target.value; enter('evolution'); });
@@ -255,7 +285,7 @@ const keepMine = () => saveMyBrain(lab.evo.mean, { gen: lab.evo.gen, seed: lab.e
 $('#l-open').addEventListener('click', () => { keepMine(); enter('brain', { value: 'minha', weights: Float64Array.from(lab.evo.mean) }); }); $('#l-race').addEventListener('click', () => { keepMine(); enter('race', { rival: 'minha' }); });
 
 // ---- Quadro a quadro --------------------------------------------------------------------------
-let last = performance.now(), frames = 0, fpsAt = last, uiAt = 0;
+let last = performance.now(), frames = 0, fpsAt = last, uiAt = 0, capAt = 0;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now; if (document.hidden) return;
   if (S.phase === 'count') { S.wait -= dt; const n = Math.ceil(S.wait); $('#count').textContent = n > 0 && n <= 3 ? n : ''; if (S.wait <= 0) { S.phase = 'run'; S.go = 0.8; $('#count').textContent = 'Vai'; } }
@@ -289,7 +319,10 @@ function fade() { const me = S.runners[S.focus]; for (const r of S.runners) { le
 function hud(now) {
   const a = S.runners[S.focus] ?? S.runners[0], v = speedOf(a.car), playing = S.mode === 'race' || S.mode === 'trial';
   if (S.mode !== 'menu' && S.mode !== 'how' && S.mode !== 'lab') { drawDash({ rpm: a.car.rpm, kmh: v * 3.6, gear: a.car.gear, drift: v > 3 ? -a.car.beta * 57.3 : 0 }); $('#time').textContent = clock(a.finish && playing ? a.finish : S.paused ? S.hist[S.cursor]?.clock ?? 0 : S.clock); }
-  if (S.mode === 'menu' || document.body.classList.contains('showbrain')) { const r = S.runners[S.mode === 'race' ? 1 : 0], st = r.drive.state; mini.draw(st); if (now - uiAt > 200) { const y = st.y; $('#mini figcaption').textContent = `Rede real, agora: volante ${num(Math.abs(y[0]) * 100, 0)}% para a ${y[0] > 0 ? 'direita' : 'esquerda'}, gás ${num(Math.max(0, y[1]) * 100, 0)}%, freio ${num(Math.max(0, y[2]) * 100, 0)}%${y[3] > 0.5 ? ', freio de mão puxado' : ''}.`; } }
+  if (S.mode === 'trial' && document.body.classList.contains('showbrain')) {
+    sense(a.car, S.track, advice.x); const y = forward(T.final.weights, advice); mini.draw(advice);
+    if (now - capAt > 200 && (capAt = now)) $('#mini figcaption').textContent = `No seu lugar ela faria: volante ${Math.abs(y[0]) < 0.06 ? 'reto' : `${num(Math.abs(y[0]) * 100, 0)}% para a ${y[0] > 0 ? 'direita' : 'esquerda'}`}, ${y[2] > 0.05 ? `freio ${num(y[2] * 100, 0)}%` : `gás ${num(Math.max(0, y[1]) * 100, 0)}%`}${y[3] > 0.5 ? ', freio de mão' : ''}.`;
+  } else if (S.mode === 'menu' || document.body.classList.contains('showbrain')) { const r = S.runners[S.mode === 'race' ? 1 : 0], st = r.drive.state; mini.draw(st); if (now - capAt > 200 && (capAt = now)) { const y = st.y; $('#mini figcaption').textContent = `Rede real, agora: volante ${num(Math.abs(y[0]) * 100, 0)}% para a ${y[0] > 0 ? 'direita' : 'esquerda'}, gás ${num(Math.max(0, y[1]) * 100, 0)}%, freio ${num(Math.max(0, y[2]) * 100, 0)}%${y[3] > 0.5 ? ', freio de mão puxado' : ''}.`; } }
   if (S.mode === 'brain') { const st = liveState(); net.draw(st, S.mask); }
   if (S.mode === 'evolution' || S.mode === 'lab') $$('#labels span').forEach((e, i) => { const c = S.runners[i].view, [x, y, z] = stage.project(c.x, c.y + 1.75, c.z); e.style.display = z < 1 ? '' : 'none'; e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`; });
   if (now - uiAt < 110) return; uiAt = now;
@@ -298,14 +331,14 @@ function hud(now) {
   if (S.track.places && S.phase === 'run' && S.mode !== 'lab') $('#place').textContent = S.track.places.reduce((p, q) => (a.car.loc.s >= q[0] ? q : p))[1]; else if (S.phase === 'run') $('#place').textContent = S.track.title;
   if (S.mode === 'race' && S.phase === 'run' && S.runners.length > 1 && !a.finish) { const g = gapNow(), e = $('#gap'); e.textContent = Math.abs(g) < 0.02 ? '' : `${num(Math.abs(g), 2)} s ${g > 0 ? 'na frente' : 'atrás'}`; e.className = g > 0 ? 'ahead' : 'behind'; S.gaps.push([Math.max(0, a.car.loc.s - S.track.startS), g]); }
   if (S.mode === 'trial' && S.phase === 'run' && S.runners.length > 1) { const g = S.runners.at(-1), m = Math.min(a.mark, g.mark), q = g.times[m] - a.times[m], e = $('#gap'); if (m > 20) { e.textContent = `${signed(-q)} s da ${g.name}`; e.className = q > 0 ? 'ahead' : 'behind'; } }
-  if (S.mode === 'brain') { const st = liveState(); fillDetail(); showReasons(st); history($('#history'), S.hist, S.cursor); const s = $('#b-scrub'); s.max = Math.max(0, S.hist.length - 1); if (!S.paused) s.value = s.max; $('#b-ago').textContent = S.cursor >= S.hist.length - 1 ? 'agora' : `\u2212${num((S.hist.length - 1 - S.cursor) / 30, 1)} s`; }
+  if (S.mode === 'brain') { const st = liveState(); fillDetail(); lens(st); showReasons(st); history($('#history'), S.hist, S.cursor); const s = $('#b-scrub'); s.max = Math.max(0, S.hist.length - 1); if (!S.paused) s.value = s.max; else if (+s.value !== S.cursor) s.value = S.cursor; $('#b-ago').textContent = S.cursor >= S.hist.length - 1 ? 'agora' : `\u2212${num((S.hist.length - 1 - S.cursor) / 30, 1)} s`; }
   if (S.mode === 'evolution') $$('#e-list button').forEach((b, i) => { const r = S.runners[i], t = b.querySelector('span'); t.textContent = r.finish ? `chegou em ${clock(r.finish)}${r.crash ? `, bateu a ${num(r.crash, 0)} m` : ', sem bater'}` : r.crash ? `bateu a ${num(r.crash, 0)} m; está em ${num(r.car.loc.s, 0)} m` : `${num(r.car.loc.s, 0)} m sem bater`; });
 }
 
 // ---- Comandos da interface --------------------------------------------------------------------
 $$('[data-go]').forEach((b) => b.addEventListener('click', () => enter(b.dataset.go)));
 const acts = {
-  menu: () => enter('menu'), camera: () => { S.view = VIEWS[(VIEWS.indexOf(S.view) + 1) % VIEWS.length]; stage.cut(); }, sound: () => { audio.start(); $('[data-act=sound]').textContent = audio.mute() ? 'Sem som' : 'Som'; $('[data-act=music]').setAttribute('aria-pressed', false); }, music: () => { $('[data-act=music]').setAttribute('aria-pressed', audio.music()); }, brain: () => { if (S.mode === 'race') document.body.classList.toggle('showbrain'); },
+  menu: () => enter('menu'), camera: () => { S.view = VIEWS[(VIEWS.indexOf(S.view) + 1) % VIEWS.length]; stage.cut(); }, sound: () => { audio.start(); $('[data-act=sound]').textContent = audio.mute() ? 'Sem som' : 'Som'; $('[data-act=music]').setAttribute('aria-pressed', false); }, music: () => { $('[data-act=music]').setAttribute('aria-pressed', audio.music()); }, brain: () => { if (S.mode === 'race' || S.mode === 'trial') document.body.classList.toggle('showbrain'); },
   restart: () => { $('#result').hidden = true; if (S.mode === 'race') raceStart(); else if (S.mode === 'trial') enter('trial'); else { pause(false); relaunch(); } },
 };
 $$('[data-act]').forEach((b) => b.addEventListener('click', () => { acts[b.dataset.act](); b.blur(); }));

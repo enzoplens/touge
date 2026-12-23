@@ -56,3 +56,24 @@ export function gapChart(canvas, gaps) {
   g.font = `400 14px ${FONT}`; g.fillStyle = '#a9a9cc'; g.fillText(`você na frente (até ${num(m, 1)} s)`, 0, 12); g.fillText('ela na frente', 0, H - 5);
 }
 export { css, genColor };
+
+// A estrada vista de cima, pintada com o valor de uma peça da rede em cada ponto da volta.
+export function heatRoad(canvas, track, rows, get, here) {
+  const { g, W, H } = prep(canvas); if (!W || !rows.length) return;
+  let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (let i = 0; i < track.n; i += 5) { a = Math.min(a, track.x[i]); b = Math.max(b, track.x[i]); c = Math.min(c, track.z[i]); d = Math.max(d, track.z[i]); }
+  const turn = (d - c > b - a) !== (H > W), w = turn ? d - c : b - a, h = turn ? b - a : d - c, k = Math.min((W - 24) / w, (H - 24) / h), ox = (W - w * k) / 2, oy = (H - h * k) / 2, P = (x, z) => (turn ? [ox + (z - c) * k, oy + (b - x) * k] : [ox + (x - a) * k, oy + (z - c) * k]);
+  g.lineCap = 'round'; g.lineWidth = 10; g.strokeStyle = '#191737'; g.beginPath(); for (let i = 0; i < track.n; i += 4) g.lineTo(...P(track.x[i], track.z[i])); g.stroke();
+  g.lineWidth = 6; let last = P(rows[0].x, rows[0].z);
+  for (let i = 2; i < rows.length; i += 2) { const p = P(rows[i].x, rows[i].z), v = Math.max(-1, Math.min(1, get(rows[i]))), m = Math.abs(v); g.strokeStyle = v >= 0 ? `rgba(143,246,234,${0.08 + m * 0.92})` : `rgba(177,140,255,${0.08 + m * 0.92})`; g.beginPath(); g.moveTo(...last); g.lineTo(...p); g.stroke(); last = p; }
+  const q = P(here.x, here.z); g.fillStyle = '#fff'; g.strokeStyle = '#06060f'; g.lineWidth = 2; g.beginPath(); g.arc(q[0], q[1], 6, 0, 7); g.fill(); g.stroke();
+}
+
+// Curva de resposta: o comando escolhido em função de um sensor, com o ponto atual marcado.
+export function responseCurve(canvas, rows, k, now, name) {
+  const { g, W, H } = prep(canvas); if (!W) return; const L = 34, B = 20, T = 8, lo = rows[0][0], hi = rows.at(-1)[0], X = (v) => L + (v - lo) / (hi - lo) * (W - L - 10), Y = (v) => T + (1 - v) / 2 * (H - B - T);
+  g.font = '400 13px "Barlow Semi Condensed", sans-serif'; g.textBaseline = 'middle'; g.textAlign = 'right';
+  for (const v of [-1, 0, 1]) { g.strokeStyle = v ? 'rgba(120,112,190,.18)' : 'rgba(150,142,220,.45)'; g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - 10, Y(v)); g.stroke(); g.fillStyle = '#a9a9cc'; g.fillText(v, L - 6, Y(v)); }
+  for (let i = 1; i < rows.length; i++) { const v = rows[i][k + 1]; g.strokeStyle = v >= 0 ? '#8ff6ea' : '#b18cff'; g.lineWidth = 2.6; g.beginPath(); g.moveTo(X(rows[i - 1][0]), Y(rows[i - 1][k + 1])); g.lineTo(X(rows[i][0]), Y(v)); g.stroke(); }
+  const c = Math.max(lo, Math.min(hi, now)), near = rows.reduce((a, b) => (Math.abs(b[0] - c) < Math.abs(a[0] - c) ? b : a)); g.fillStyle = '#fff'; g.beginPath(); g.arc(X(c), Y(near[k + 1]), 5, 0, 7); g.fill();
+  g.fillStyle = '#a9a9cc'; g.textAlign = 'left'; g.fillText(num(lo, 1), L, H - 8); g.textAlign = 'right'; g.fillText(num(hi, 1), W - 10, H - 8); g.textAlign = 'center'; g.fillText(name, (W + L) / 2, H - 8);
+}

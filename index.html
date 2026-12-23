@@ -23,6 +23,7 @@
   <canvas id="dash" aria-hidden="true"></canvas>
   <div id="slide"></div>
   <div id="count" aria-live="assertive"></div>
+  <div id="tour" hidden><p></p><div class="row"><button type="button" class="main" data-next>Próximo</button><button type="button" data-end>Fechar</button><span></span></div></div>
   <figure id="mini"><canvas></canvas><figcaption></figcaption></figure>
   <div id="tools">
     <button type="button" data-act="menu">Menu</button>
@@ -55,11 +56,12 @@
 
 <aside id="panel">
   <section data-for="brain">
-    <header><h2>O que a rede está pensando</h2>
+    <header><div class="row top"><h2>O que a rede está pensando</h2><button type="button" id="b-tour">Me explica em 1 minuto</button></div>
       <div class="row"><label>Geração <select id="b-gen"></select></label><label>Estrada <select id="b-road"></select></label></div></header>
     <canvas id="net" aria-label="Rede neural ao vivo"></canvas>
     <p class="legend"><i class="pos"></i>positivo <i class="neg"></i>negativo <i class="cut"></i>desligado <span>Linha grossa: sinal forte passando agora. Toque numa peça.</span></p>
     <div id="detail"></div>
+    <div id="lens"><canvas id="heat"></canvas><p class="hint" id="heat-note"></p><canvas id="resp"></canvas><p class="hint" id="resp-note"></p></div>
     <div class="playback">
       <button type="button" id="b-pause">Pausar</button><button type="button" id="b-slow" aria-pressed="false">Câmera lenta</button>
       <input type="range" id="b-scrub" min="0" max="0" value="0" aria-label="Voltar no tempo">

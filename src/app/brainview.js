@@ -37,7 +37,7 @@ export function createBrainView(canvas, { onSelect, compact = false } = {}) {
     for (let i = 0; i < pull.length; i++) smooth[i] += (pull[i] - smooth[i]) * 0.25;
     for (const n of nodes) if (n.t === 'h') n.k = order[n.q];
     g.setTransform(R, 0, 0, R, 0, 0); g.clearRect(0, 0, W, H);
-    const inp = nodes.slice(0, N_IN), hid = nodes.slice(N_IN, N_IN + N_HID), out = nodes.slice(N_IN + N_HID), focus = hover ?? selected;
+    const inp = nodes.slice(0, N_IN), hid = nodes.slice(N_IN, N_IN + N_HID), out = nodes.slice(N_IN + N_HID), pick = hover ?? selected, focus = pick && mask && (pick.t === 'i' ? mask.inOff[pick.k] : pick.t === 'h' && mask.hidOff[pick.k]) ? null : pick;
     // Conexões: a espessura é peso x ativação, o sinal que passa por ali agora.
     const wire = (a, b, f, max) => {
       const on = !focus || same(focus, a) || same(focus, b), m = Math.min(1, Math.abs(f) / max);

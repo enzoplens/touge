@@ -63,3 +63,17 @@ export function foresee(car, track, w, mask, phase, seconds = 2.2, every = 6) {
 export function lapWith(w, mask, track, limit = 200) {
   return runLap(placeCar(createCar(), track, track.startS), track, neuralDriver(w, mask), { limit });
 }
+
+// Uma volta inteira gravada: posição e tudo o que passou pela rede em cada decisão.
+export function recordLap(w, mask, track, limit = 200) {
+  const d = neuralDriver(w, mask), rows = [];
+  const lap = runLap(placeCar(createCar(), track, track.startS), track, d, { limit, hook(c, k) { if (k % HOLD === 1) rows.push({ s: c.loc.s, x: c.x, z: c.z, i: Float32Array.from(d.state.x), h: Float32Array.from(d.state.h), o: Float32Array.from(d.state.y) }); } });
+  return { lap, rows };
+}
+
+// Como as saídas mudariam se um único sensor tivesse outro valor, com todo o resto igual a agora.
+export function response(w, x, sensor, lo, hi, n = 48, mask = null) {
+  const s = createState(), out = [];
+  for (let q = 0; q <= n; q++) { s.x.set(x); const v = lo + (hi - lo) * q / n; s.x[sensor] = v; forward(w, s, mask); out.push([v, ...s.y]); }
+  return out;
+}

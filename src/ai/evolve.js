@@ -17,7 +17,7 @@ export const CONFIG = Object.freeze({
   sigma: 0.10, sigmaEnd: 0.022, lr: 0.05, lrEnd: 0.007, decay: 0.002, generations: 700,
   // Nota: metros percorridos até o tempo acabar ou até a primeira batida, mais um prêmio por metro
   // feito de lado dentro de curva. Não há castigo: quem bate só deixa de ganhar o resto.
-  drift: 1.6,
+  drift: 2.5,
   linear: false, // verdadeiro só na comparação: tira a não linearidade dos neurônios
 });
 
