@@ -102,10 +102,12 @@ export function buildWorld(parent, track) {
   };
 
   // Asfalto.
+  // Marcas de redução: tracinhos nas bordas da faixa antes das curvas fechadas, como nas serras de lá.
+  const slow = new Float32Array(track.n); for (let i = 0; i < track.finishS; i++) if (Math.abs(track.kappa[i]) > 0.028) for (let k = -55; k <= 0; k++) if (i + k > 0) slow[i + k] = 1;
   const road = new Mesher(lightAt);
   const across = [-1, -0.8, -0.5, -0.25, 0, 0.25, 0.5, 0.8, 1].map((k) => k * (track.wall + 0.25));
   for (let i = 0, row = 0; i < track.n; i += 2, row++) {
-    for (const d of across) road.vertex(at(i, d), [-track.tx[i] * track.grade[i], 1, -track.tz[i] * track.grade[i]], [0.105, 0.108, 0.125], 0, d, i);
+    for (const d of across) road.vertex(at(i, d), [-track.tx[i] * track.grade[i], 1, -track.tz[i] * track.grade[i]], [0.105, 0.108, 0.125], slow[i], d, i);
     if (row) for (let k = 0; k < across.length - 1; k++) {
       const a = (row - 1) * across.length + k, b = a + across.length;
       road.i.push(a, a + 1, b + 1, a, b + 1, b);
@@ -134,7 +136,7 @@ export function buildWorld(parent, track) {
       }
       // Refletores: no guard-rail ficam em cima do poste, do lado de fora; no muro, colados no concreto
       // e acompanhando a inclinação dele. Brancos à esquerda, vermelhos à direita.
-      if (i % 8 === 0) {
+      if (i % 4 === 0) {
         const f = [track.tx[i], track.tz[i]], n = [-track.tz[i], track.tx[i]], shine = side < 0 ? 1.3 : 0.9;
         if (wall) {
           const h = wall, lean = (y) => w + side * 0.5 * (y + 0.1) / (h + 0.1) - side * 0.012, P = (u, y) => { const q = at(i, lean(y), y); return [q[0] + f[0] * u, q[1], q[2] + f[1] * u]; };
@@ -224,7 +226,7 @@ export function buildWorld(parent, track) {
   forest.frustumCulled = false;
   scene.add(forest);
 
-  scene.add(buildArrows(track, at), ...buildTunnel(track, at));
+  scene.add(buildArrows(track, at), ...buildTunnel(track, at, ground));
   scene.add(buildSky(), buildCity(rand, track.x[track.n - 1], track.y[track.n - 1], (az + bz) / 2));
   const halos = buildHalos(lamps.filter((l) => !l.hidden));
   scene.add(halos);

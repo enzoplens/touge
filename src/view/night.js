@@ -69,6 +69,9 @@ void main() {
   if (dot(N, V) < 0.0) N = -N;
   vec3 albedo = vCol;
   float retro = vRetro;
+  #ifdef ROAD
+  retro = 0.0;
+  #endif
   float gloss = 0.0;
 
   #ifdef ROAD
@@ -76,16 +79,20 @@ void main() {
   float fade = 1.0 / (1.0 + eye * 0.03);
   float grain = noise(vUv * 9.0) * 0.6 + noise(vUv * 31.0) * 0.4;
   float patches = noise(vec2(d * 0.35, s * 0.06));
-  albedo *= 0.78 + 0.35 * patches + (grain - 0.5) * 0.55 * fade;
+  albedo *= 0.78 + 0.35 * patches + (grain - 0.5) * 0.85 * fade;
+  // Emendas do asfalto e remendos compridos: referências que passam depressa sob o carro.
+  float joint = abs(fract(s / 9.0) - 0.5) * 9.0; albedo *= 1.0 - 0.45 * smoothstep(0.07, 0.03, joint) * step(ad, 4.0);
+  albedo *= 1.0 - 0.16 * step(0.62, hash(vec2(floor(s / 9.0), step(0.0, d))));
   // Duas trilhas mais escuras e lisas onde os pneus passam.
   float track = exp(-pow((ad - 1.25) / 0.38, 2.0)) + exp(-pow((ad - 3.0) / 0.38, 2.0));
   albedo *= 1.0 - 0.18 * track;
   gloss = 0.35 + 0.4 * track + 0.35 * patches;
   float aa = fwidth(d) * 0.9 + 0.012;
   float edge = 1.0 - smoothstep(0.065, 0.065 + aa, abs(ad - 4.0));
-  float mid = (1.0 - smoothstep(0.06, 0.06 + aa, ad)) * step(fract(s / 8.0), 0.62);
+  float mid = (1.0 - smoothstep(0.06, 0.06 + aa, ad)) * step(fract(s / 6.0), 0.55);
   float worn = 0.55 + 0.45 * smoothstep(0.25, 0.6, noise(vUv * vec2(5.0, 2.2)));
-  float line = max(edge, mid) * worn;
+  float bars = smoothstep(3.30, 3.33, ad) * smoothstep(3.78, 3.75, ad) * step(fract(s / 1.6), 0.36) * step(0.5, vRetro);
+  float line = max(max(edge, mid), bars * 0.85) * worn;
   albedo = mix(albedo, vec3(0.62, 0.64, 0.70), line);
   retro += line * 0.16;
   // Vala rasa entre o asfalto e o guard-rail.
@@ -165,6 +172,9 @@ void main() {
         facing = 0.30 + facing * 1.6;
         #else
         facing = 0.12 + facing * 0.95;
+        #endif
+        #ifdef CAR
+        facing *= 0.30; // farol de outro carro não pode estourar a lataria
         #endif
         light += vec3(1.0, 0.97, 0.90) * e * facing * 5.2;
         extra += vec3(0.92, 0.96, 1.0) * retro * e * 3.4;

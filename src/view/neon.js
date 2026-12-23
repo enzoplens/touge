@@ -58,7 +58,7 @@ function sign() {
   return t;
 }
 
-export function buildTunnel(track, at) {
+export function buildTunnel(track, at, ground) {
   const s0 = track.finishS, end = track.n - 2, lamp = (x, y, z) => { void x; void y; void z; return [0.20, 0.17, 0.36]; };
   const shell = new Mesher(lamp), glow = new Mesher(); glow.lightAt = () => [3.2, 3.2, 3.2];
   // Casca de concreto.
@@ -73,6 +73,22 @@ export function buildTunnel(track, at) {
   // Relevo da fachada: cornija, pilares e juntas do concreto.
   const f = [track.tx[s0], track.tz[s0]], sd = [-track.tz[s0], track.tx[s0]], slab = [0.16, 0.155, 0.19], dark = [0.03, 0.03, 0.04];
   face.box(flat(0, 9.05, -0.25), f, sd, 0.55, 0.26, 12.9, slab); for (const k of [-1, 1]) { face.box(flat(k * 12.2, 4.2, -0.2), f, sd, 0.45, 4.7, 0.5, slab); face.box(flat(k * 7.1, 3.0, -0.12), f, sd, 0.3, 5.7, 0.3, slab); for (const h of [1.6, 3.4, 5.2, 7.0]) face.box(flat(k * 9.7, h, 0), f, sd, 0.03, 0.03, 2.3, dark); }
+  // Morro por cima do túnel: fecha o vão que o terreno deixa no corredor da pista.
+  const hill = new Mesher(() => [0, 0, 0]), rows = [-13, -10, -7, -3.5, 0, 3.5, 7, 10, 13];
+  const crown = (i, d) => { const p = at(i, d), g = ground ? ground(p[0], p[2]) : null, base = track.y[i] + 8.1, y = g && g.inside ? Math.max(base, g.y + (Math.abs(d) < 9 ? 0.12 : 0.02)) : base; return [p[0], i < s0 + 6 ? base + (y - base) * Math.max(0, (i - s0) / 6) : y, p[2]]; };
+  for (let i = s0; i + 3 <= end; i += 3) for (let k = 0; k + 1 < rows.length; k++) { const t = 0.75 + 0.5 * Math.abs(Math.sin(i * 12.9 + k * 78.2)); hill.quad(crown(i, rows[k]), crown(i + 3, rows[k]), crown(i + 3, rows[k + 1]), crown(i, rows[k + 1]), [0.030 * t, 0.046 * t, 0.042 * t]); }
+  // Telhadinho de telha japonesa sobre a fachada: duas águas, cumeeira e pontas viradas para cima.
+  const tile = [0.050, 0.055, 0.085], ridge = [0.12, 0.12, 0.17], W = 14.2, N = 28, lift = (u) => Math.pow(Math.abs(u), 5) * 0.75;
+  const eave = (u, a, h) => flat(u * W, h + lift(u), a);
+  for (let q = 0; q < N; q++) { const u = q / N * 2 - 1, v = (q + 1) / N * 2 - 1, um = u + (v - u) * 0.72;
+    // Cada telha é uma calha: faixa larga e um rolo mais claro.
+    for (const [a, b, col, up] of [[u, um, tile, 0], [um, v, ridge, 0.07]]) { face.quad(eave(a, -2.1, 9.25 + up), eave(b, -2.1, 9.25 + up), eave(b, 0.2, 10.55 + up), eave(a, 0.2, 10.55 + up), col); face.quad(eave(a, 2.5, 9.25 + up), eave(b, 2.5, 9.25 + up), eave(b, 0.2, 10.55 + up), eave(a, 0.2, 10.55 + up), col); face.quad(eave(a, -2.1, 9.25 + up), eave(b, -2.1, 9.25 + up), eave(b, -2.1, 9.07), eave(a, -2.1, 9.07), ridge); }
+    face.quad(eave(u, -2.1, 9.07), eave(v, -2.1, 9.07), eave(v, 0, 9.2), eave(u, 0, 9.2), [0.10, 0.06, 0.07]);
+    if (q % 2 === 0) face.box(eave(u, -1.05, 9.0), f, sd, 1.0, 0.07, 0.08, [0.20, 0.035, 0.06]);
+    const r0 = eave(u, 0.2, 10.72), r1 = eave(v, 0.2, 10.72); face.box([(r0[0] + r1[0]) / 2, (r0[1] + r1[1]) / 2, (r0[2] + r1[2]) / 2], f, sd, 0.20, 0.17, W / N + 0.03, ridge); }
+  for (const k of [-1, 1]) { face.quad(eave(k, -2.1, 9.07), eave(k, 2.5, 9.07), eave(k, 0.2, 10.6), eave(k, 0.2, 10.6), [0.16, 0.15, 0.18]); face.box(eave(k, 0.2, 10.95), f, sd, 0.22, 0.34, 0.16, ridge); }
+  // Lanternas de papel penduradas no beiral.
+  for (const d of [-9.6, 9.6]) { glow.box(flat(d, 8.15, -1.7), f, sd, 0.24, 0.42, 0.24, [0.50, 0.10, 0.20]); face.box(flat(d, 8.62, -1.7), f, sd, 0.14, 0.05, 0.14, dark); face.box(flat(d, 7.68, -1.7), f, sd, 0.14, 0.05, 0.14, dark); }
   // Anéis de neon por dentro e contorno da boca.
   const tones = [[0.62, 0.28, 1], [1, 0.12, 0.45], [0.30, 0.95, 0.88]], inset = ([x, y], k) => [x * k, y < TUNNEL.spring ? y : TUNNEL.spring + (y - TUNNEL.spring) * k];
   for (let i = s0 + 8, r = 0; i < end - 2; i += 14, r++) for (let k = 1; k + 2 < arch.length; k++) { const a = inset(arch[k], 0.985), b = inset(arch[k + 1], 0.985); const e = (p, u) => { const q = at(i, p[0], p[1]); return [q[0] + track.tx[i] * u, q[1], q[2] + track.tz[i] * u]; }; glow.quad(e(a, 0), e(a, 0.22), e(b, 0.22), e(b, 0), tones[r % 3]); }
@@ -83,7 +99,7 @@ export function buildTunnel(track, at) {
   board.quad([flat(-5.9, 6.15, -0.5), flat(5.9, 6.15, -0.5), flat(5.9, 8.73, -0.5), flat(-5.9, 8.73, -0.5)], one, [1, 1, 1], [1.25]);
   const v = 0.35; veil.quad([flat(-5, 0.05, v), flat(5, 0.05, v), flat(5, 4.6, v), flat(-5, 4.6, v)], one, [1, 0.22, 0.5], [1]);
   return [
-    new THREE.Mesh(shell.geometry(), nightMaterial()), new THREE.Mesh(face.geometry(), nightMaterial()), new THREE.Mesh(glow.geometry(), nightMaterial('EMIT')),
+    new THREE.Mesh(shell.geometry(), nightMaterial()), new THREE.Mesh(hill.geometry(), nightMaterial()), new THREE.Mesh(face.geometry(), nightMaterial()), new THREE.Mesh(glow.geometry(), nightMaterial('EMIT')),
     board.mesh(tex ? glowing('float f = 0.9 + 0.1 * sin(uTime * 41.0) * step(0.93, sin(uTime * 1.7)); c = texture2D(uMap, q).rgb * f;', { uMap: { value: tex } }) : glowing('c = vec3(0.0);'), 7),
     veil.mesh(glowing(`
       vec2 g = floor(vec2(q.x * 14.0, q.y * 6.5 - uTime * 0.6)); float on = mod(g.x + g.y, 2.0);

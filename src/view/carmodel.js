@@ -46,11 +46,7 @@ export function buildCar(self, colors) {
   m.quad(b.rf, b.rr, mir(b.rr), mir(b.rf), paint, 0, 1);
   for (const k of [1, -1]) {
     const q = (p) => (k > 0 ? p : mir(p));
-    if (b.quarter) {
-      // Janelinha triangular entre o para-brisa e a porta, com a coluna no meio.
-      const Q = b.quarter, t = (b.f[0] - Q[0]) / (b.f[0] - b.rf[0]), T = b.f.map((v, i) => v + (b.rf[i] - v) * t), D = [Q[0] - 0.07, Q[1] + 0.002, Q[2]];
-      pane([b.f, Q, T, T].map(q), [0, 0.25, k]); m.quad(...[Q, D, b.rf, T].map(q), paint, 0, 1); pane([D, mid, midR, b.rf].map(q), [0, 0.25, k]);
-    } else pane([b.f, mid, midR, b.rf].map(q), [0, 0.25, k]);
+    pane([b.f, mid, midR, b.rf].map(q), [0, 0.25, k]);
     pane([mid, b.r, b.rr, midR].map(q), [0, 0.25, k]);
     m.box([b.f[0] - 0.26, b.f[1] + 0.11, k * 0.80], F, S, 0.08, 0.05, 0.08, shape.style === 1 ? lower : paint, 0, 0.8); // retrovisor
   }
@@ -142,7 +138,7 @@ export function buildCar(self, colors) {
   chassis.add(body, tail);
   group.add(chassis, shadow, ...wheels.map((q) => q.pivot));
   const flare = kind === 'popup' ? [hx + 0.2, hy + 0.03, hz] : [hx + 0.08, hy, hz], tz = { blocks: 0.45, bar: 0.5, quad: 0.47, tall: 0.66, tower: 0.67, small: 0.64 }[tk];
-  return { flare, tailFlare: [rear - 0.07, ty, tz], group, chassis, wheels, tailMaterial, uniforms, spinF: 0, spinR: 0 };
+  return { roof: b.rf[1], flare, tailFlare: [rear - 0.07, ty, tz], group, chassis, wheels, tailMaterial, uniforms, spinF: 0, spinR: 0 };
 }
 
 const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4();

@@ -2,6 +2,7 @@
 import * as THREE from '../../vendor/three/three.module.js';
 import { night, FOG } from './night.js';
 import { neonTime } from './neon.js';
+import { createRush } from './rush.js';
 import { buildWorld, pointShader, pointUniforms } from './world.js';
 import { buildCar, poseCar, lightCar } from './carmodel.js';
 import { createSkids, createSmoke, createSparks } from './effects.js';
@@ -23,12 +24,12 @@ export function createStage(canvas) {
   const scene = new THREE.Scene(); scene.background = FOG;
   const camera = new THREE.PerspectiveCamera(58, 1, 0.15, 9000);
   const skids = createSkids(scene), smoke = createSmoke(scene, pointUniforms.uScale), sparks = createSparks(scene);
-  const overlay = createOverlay(scene), flares = createFlares(scene);
+  const overlay = createOverlay(scene), flares = createFlares(scene), rush = createRush(renderer, scene);
   let world = null, track = null, actors = [], quality = 1, camYaw = 0, snap = true, W = 1, H = 1;
   const axis = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3(), eyeS = new THREE.Vector3(), lookS = new THREE.Vector3();
 
   function resize() {
-    const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1; W = w; H = h;
+    const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1; W = w; H = h; rush.resize();
     renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75) * quality); renderer.setSize(w, h, false);
     camera.aspect = w / h; pointUniforms.uScale.value = h * renderer.getPixelRatio() * 0.9;
   }
@@ -70,8 +71,8 @@ export function createStage(canvas) {
       flares.update(actors, camera); smoke.update(still ? 0 : dt); sparks.update(still ? 0 : dt);
       const lead = actors[focus] ?? actors[0], mist = track.mist, s = lead?.car.loc.s ?? 0, thick = mist ? Math.max(0, Math.min(1, (s - mist[0]) / 80, (mist[1] - s) / 80)) : 0;
       night.uFogDensity.value = 0.0052 + thick * 0.0085;
-      place(lead, dt, view);
-      renderer.render(scene, camera);
+      const shown = place(lead, dt, view), quick = lead && !still && (shown === 'chase' || shown === 'hood');
+      rush.render(camera, lead, quick ? speedOf(lead.car) : 0, still ? 0 : dt, quality > 0.62, shown === 'hood');
     },
     // Baixa a resolução se o computador não acompanha; sobe de novo se sobrar.
     tuneQuality(fps) {
@@ -99,7 +100,7 @@ export function createStage(canvas) {
     if (car.hit > 2) sparks.burst(car.hitX, car.y, car.hitZ, wx * v, wz * v, Math.min(9, 1 + car.hit | 0));
   }
 
-  let orbit = 0, crane = 0;
+  let orbit = 0, crane = 0, pull = 0, shakeT = 0; const still0 = (dt) => dt <= 0, calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
   function place(a, dt, view) {
     if (!a) return;
     // Dentro do túnel não cabe câmera aérea.
@@ -108,7 +109,9 @@ export function createStage(canvas) {
     const beta = v > 3 ? Math.atan2(q.vy, Math.abs(q.vx)) : 0, goal = q.yaw + Math.max(-0.9, Math.min(0.9, beta)) * 0.62;
     if (snap) camYaw = goal;
     camYaw += (goal - camYaw) * (1 - Math.exp(-dt * 7));
-    let cx = Math.cos(camYaw), cz = Math.sin(camYaw), fov = 56 + Math.min(16, v * 0.34);
+    const rushK = Math.min(1, v / 38); pull += ((still0(dt) ? 0 : car.ax) - pull) * (1 - Math.exp(-dt * 3));
+    // O campo de visão abre com a velocidade e um pouco mais na arrancada: é o que mais dá sensação de rapidez.
+    let cx = Math.cos(camYaw), cz = Math.sin(camYaw), fov = 57 + 31 * Math.pow(rushK, 1.15) + Math.max(-4, Math.min(5, pull * 0.7));
     const slope = loc.grade * (cx * loc.tx + cz * loc.tz);
     a.model.chassis.visible = view !== 'hood';
     if (view === 'hood') {
@@ -128,7 +131,7 @@ export function createStage(canvas) {
       const lim = track.wall - 0.5; if (Math.abs(spot.d) > lim) { const k = spot.d - Math.sign(spot.d) * lim; eye.x += spot.tz * k; eye.z -= spot.tx * k; }
       eye.y = Math.max(eye.y, spot.y + 1.1); look.set(q.x + cx * 1.5, q.y + 0.7, q.z + cz * 1.5); fov = 50;
     } else {
-      const back = (tall ? 6.6 : 5.3) + v * 0.018, up = tall ? 2.6 : 1.85;
+      const back = (tall ? 6.4 : 5.2) - rushK * 1.0 + Math.max(-0.35, Math.min(0.6, pull * 0.07)), up = (tall ? 2.5 : 1.75) - rushK * 0.42 + Math.max(0, a.model.roof - 1.22) * 1.25;
       eye.set(q.x - cx * back, q.y - slope * back + up, q.z - cz * back); look.set(q.x + cx * 4, q.y + slope * 4 + 0.75, q.z + cz * 4);
     }
     if (view === 'finish') {
@@ -140,7 +143,9 @@ export function createStage(canvas) {
     if (snap || !soft) { eyeS.copy(eye); lookS.copy(look); } else { const slow = view === 'finish' ? 0.9 + Math.min(2, crane) * 0.5 : 0, k = 1 - Math.exp(-dt * (slow || (view === 'cinema' ? 3.5 : 14))); eyeS.lerp(eye, k); lookS.lerp(look, 1 - Math.exp(-dt * (slow ? slow * 1.7 : 14))); }
     snap = false; camera.position.copy(eyeS);
     if (car.hit > 1 && view !== 'cinema' && view !== 'finish') { const k = Math.min(0.09, car.hit * 0.008); camera.position.y += (Math.random() - 0.5) * k; camera.position.x += (Math.random() - 0.5) * k; }
-    camera.fov = fov + (tall ? 14 : 0); camera.updateProjectionMatrix(); camera.lookAt(lookS);
+    // Trepidação do asfalto, que cresce com a velocidade.
+    if (!calm && (view === 'chase' || view === 'hood')) { shakeT += dt * (9 + v * 1.5); const k = (0.0015 + 0.013 * rushK * rushK) * (view === 'hood' ? 0.6 : 1); camera.position.y += (Math.sin(shakeT * 2.1) + Math.sin(shakeT * 3.7 + 1)) * k; camera.position.x += Math.sin(shakeT * 2.9 + 2) * k * 0.7; }
+    camera.fov = Math.min(98, fov + (tall ? 12 : 0)); camera.updateProjectionMatrix(); camera.lookAt(lookS); return view;
   }
   const spot = newLocation();
   resize();

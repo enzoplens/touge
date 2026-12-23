@@ -55,7 +55,7 @@ export function createAudio() {
       if (rival) A.rival(rival.car.rpm, rival.ctl.throttle ?? 0, 0.9 / (1 + rival.distance * rival.distance / 160), rival.side); else A.rival(900, 0, 0);
       const slide = Math.min(1, Math.max(0, Math.max(c.slipR - 1.1, (c.slipF - 1.6) * 0.6) / 3)) * Math.min(1, speed / 7), wob = Math.sin(t * 23) * 30;
       set(A.squeal.g.gain, slide * 0.5); set(A.squeal.b.frequency, 720 + speed * 9 + slide * 190 + wob); set(A.squeal2.g.gain, slide * slide * 0.28); set(A.squeal2.b.frequency, 1180 + speed * 12 + slide * 260 - wob); set(A.scrub.g.gain, slide * 0.38);
-      set(A.wind.g.gain, Math.min(0.34, speed * speed * 0.00020)); set(A.crash.g.gain, Math.min(1.1, c.hit > 1 ? c.hit * 0.14 : 0), 0.015); set(A.scrape.g.gain, c.hit > 0.04 && speed > 3 ? 0.10 : 0, 0.03);
+      set(A.wind.g.gain, Math.min(0.55, speed * speed * 0.00038)); set(A.crash.g.gain, Math.min(1.1, c.hit > 1 ? c.hit * 0.14 : 0), 0.015); set(A.scrape.g.gain, c.hit > 0.04 && speed > 3 ? 0.10 : 0, 0.03);
       // Estalo no escape ao tirar o pé com giro alto.
       if (A.last > 0.6 && throttle < 0.2 && c.rpm > 5200) A.pops = 7; A.last = throttle; if (A.pops > 0 && Math.random() < 0.25) { A.pops--; A.pop.g.gain.setTargetAtTime(0.5, t, 0.002); A.pop.g.gain.setTargetAtTime(0, t + 0.012, 0.018); }
       if (!A.off && !quiet && speed < 12 && t > A.cricket) { A.cricket = t + 0.25 + Math.random() * 1.1; chirp(t + 0.02); }
