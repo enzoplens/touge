@@ -6,7 +6,7 @@ A night-time downhill race against a neural network that taught itself to drive 
 
 ![Drifting through a hairpin](docs/capa.jpg)
 
-![The network taking a hairpin sideways, with its sensors drawn on the road](docs/cerebro.jpg)
+![The network taking a hairpin sideways, with its sensors drawn on the road](docs/brain.jpg)
 
 ## Run it locally
 
