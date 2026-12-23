@@ -1,6 +1,7 @@
 // Palco: tudo que é desenhado em 3D passa por aqui. Lê a simulação e nunca escreve nela.
 import * as THREE from '../../vendor/three/three.module.js';
 import { night, FOG } from './night.js';
+import { neonTime } from './neon.js';
 import { buildWorld, pointShader, pointUniforms } from './world.js';
 import { buildCar, poseCar, lightCar } from './carmodel.js';
 import { createSkids, createSmoke, createSparks } from './effects.js';
@@ -10,8 +11,8 @@ import { castRay, RAY_ANGLES, RAY_MAX, NOTE_AT } from '../ai/sensors.js';
 
 const FIELDS = ['x', 'y', 'z', 'yaw', 'delta', 'ax', 'ay', 'wf', 'wr', 'vx', 'vy'];
 export const PAINT = {
-  player: { paint: [0.50, 0.50, 0.60], lower: [0.030, 0.028, 0.045], stripe: [0.30, 0.10, 0.85] },
-  legend: { paint: [0.030, 0.018, 0.055], lower: [0.012, 0.010, 0.018], stripe: [1.0, 0.10, 0.42] },
+  player: { paint: [0.62, 0.62, 0.74], lower: [0.030, 0.028, 0.045], stripe: [0.42, 0.12, 1.0], rim: [0.40, 0.30, 0.62] },
+  legend: { paint: [0.030, 0.018, 0.055], lower: [0.012, 0.010, 0.018], stripe: [1.0, 0.10, 0.42], rim: [0.55, 0.10, 0.24] },
   rival: { paint: [0.055, 0.075, 0.090], lower: [0.016, 0.018, 0.022], stripe: [0.10, 0.75, 0.66] },
 };
 export const paintOf = (rgb) => ({ paint: rgb.map((c) => c * 0.62), lower: [0.02, 0.02, 0.03], stripe: rgb });
@@ -51,6 +52,7 @@ export function createStage(canvas) {
     cut() { snap = true; skids.lift(); for (const a of actors) api.keep(a); },
     wipe() { skids.clear(); },
     render(alpha, dt, { focus = 0, view = 'chase', still = false } = {}) {
+      if (!still) neonTime.value = (neonTime.value + dt) % 1000;
       actors.forEach((a) => {
         for (const k of FIELDS) a.view[k] = a.prev[k] + (a.car[k] - a.prev[k]) * alpha;
         poseCar(a.model, a.view, a.car.loc, still ? 0 : dt); lightCar(a.model, world, a.view);
@@ -97,9 +99,11 @@ export function createStage(canvas) {
     if (car.hit > 2) sparks.burst(car.hitX, car.y, car.hitZ, wx * v, wz * v, Math.min(9, 1 + car.hit | 0));
   }
 
-  let orbit = 0;
+  let orbit = 0, crane = 0;
   function place(a, dt, view) {
     if (!a) return;
+    // Dentro do túnel não cabe câmera aérea.
+    if ((view === 'drone' || view === 'top') && a.car.loc.s > track.finishS - 9) view = 'chase';
     const q = a.view, car = a.car, v = speedOf(car), g = a.model.group, tall = camera.aspect < 0.9, loc = car.loc;
     const beta = v > 3 ? Math.atan2(q.vy, Math.abs(q.vx)) : 0, goal = q.yaw + Math.max(-0.9, Math.min(0.9, beta)) * 0.62;
     if (snap) camYaw = goal;
@@ -122,10 +126,15 @@ export function createStage(canvas) {
       const back = (tall ? 6.6 : 5.3) + v * 0.018, up = tall ? 2.6 : 1.85;
       eye.set(q.x - cx * back, q.y - slope * back + up, q.z - cz * back); look.set(q.x + cx * 4, q.y + slope * 4 + 0.75, q.z + cz * 4);
     }
-    const soft = view === 'cinema' || view === 'top' || view === 'drone';
-    if (snap || !soft) { eyeS.copy(eye); lookS.copy(look); } else { const k = 1 - Math.exp(-dt * (view === 'cinema' ? 3.5 : 14)); eyeS.lerp(eye, k); lookS.lerp(look, 1 - Math.exp(-dt * 14)); }
+    if (view === 'finish') {
+      // Grua da chegada: sobe de trás do carro e fica olhando a boca do túnel, com um leve balanço.
+      crane += dt; const i = Math.max(0, Math.floor(track.finishS - 34)), sway = Math.sin(crane * 0.35) * 3.2, up = 6.5 + 5.5 * Math.min(1, crane / 3.5);
+      eye.set(track.x[i] - track.tz[i] * sway, track.y[i] + up, track.z[i] + track.tx[i] * sway); const j = track.finishS + 2; look.set(track.x[j], track.y[j] + 4.6, track.z[j]); fov = 52;
+    } else crane = 0;
+    const soft = view === 'finish' || view === 'cinema' || view === 'top' || view === 'drone';
+    if (snap || !soft) { eyeS.copy(eye); lookS.copy(look); } else { const slow = view === 'finish' ? 0.9 + Math.min(2, crane) * 0.5 : 0, k = 1 - Math.exp(-dt * (slow || (view === 'cinema' ? 3.5 : 14))); eyeS.lerp(eye, k); lookS.lerp(look, 1 - Math.exp(-dt * (slow ? slow * 1.7 : 14))); }
     snap = false; camera.position.copy(eyeS);
-    if (car.hit > 1 && view !== 'cinema') { const k = Math.min(0.09, car.hit * 0.008); camera.position.y += (Math.random() - 0.5) * k; camera.position.x += (Math.random() - 0.5) * k; }
+    if (car.hit > 1 && view !== 'cinema' && view !== 'finish') { const k = Math.min(0.09, car.hit * 0.008); camera.position.y += (Math.random() - 0.5) * k; camera.position.x += (Math.random() - 0.5) * k; }
     camera.fov = fov + (tall ? 14 : 0); camera.updateProjectionMatrix(); camera.lookAt(lookS);
   }
   const spot = newLocation();

@@ -3,7 +3,7 @@ import { buildTrack, SERRA } from '../sim/track.js';
 import { playableRoad } from '../sim/roads.js';
 import { SENSORS, sense } from '../ai/sensors.js';
 import { OUTPUTS, N_HID, createState, forward } from '../ai/net.js';
-import { neuralDriver, HOLD } from '../ai/driver.js';
+import { neuralDriver, ruleDriver, HOLD } from '../ai/driver.js';
 import { profileNet, newMask, foresee, copyCar, lapWith, recordLap, response } from '../ai/explain.js';
 import { createStage, PAINT, paintOf } from '../view/stage.js';
 import { createDash } from '../view/dash.js';
@@ -52,7 +52,7 @@ function tick() {
   if (S.phase === 'count') return;
   const waiting = S.phase === 'ready';
   S.runners.forEach((r, i) => {
-    let ctl = r.drive(r.car, S.track); if (r.finish && r.player) ctl = { steer: ctl.steer, throttle: 0, brake: r.car.vx > 2 ? 0.7 : 0, handbrake: r.car.vx > 2 ? 0 : 1 }; r.ctl = ctl;
+    let ctl = r.drive(r.car, S.track); if (r.finish && r.player) { const auto = (r.auto ??= ruleDriver())(r.car, S.track); ctl = { steer: auto.steer, throttle: speedOf(r.car) < 24 ? 0.7 : 0, brake: 0, handbrake: 0 }; } r.ctl = ctl;
     if (S.mode === 'brain' && i === 0 && r.drive.phase() % HOLD === 1) record(r);
     stage.keep(r);
     if (waiting && r.player) { if (ctl.throttle < 0.05) ctl = { ...ctl, handbrake: 1 }; else { S.phase = 'run'; } }
@@ -64,7 +64,7 @@ function tick() {
     const s = Math.floor(r.car.loc.s); while (r.mark < s && r.mark < S.track.n - 1) r.times[++r.mark] = S.clock + DT;
     if (!r.crash && r.car.hit > 0.5) r.crash = r.car.loc.s;
     if (!r.finish && r.car.loc.s >= S.track.finishS) { r.finish = S.clock + DT; finished(r); }
-    if (r.car.loc.s > S.track.length - 14) { r.over = true; }
+    if (r.car.loc.s > Math.min(S.track.length - 14, S.track.finishS + (S.mode === 'race' || S.mode === 'trial' ? 460 : 170))) { r.over = true; }
   });
   if (S.phase === 'run') S.clock += DT;
 }
@@ -81,8 +81,8 @@ function tape(c) { const t = S.tape, l = t[t.length - 1]; if (l && l[1] === c.st
 function tapeDriver(list) { let i = 0, k = 0; const c = { steer: 0, throttle: 0, brake: 1, handbrake: 0 }; const f = () => { if (i < list.length) { const q = list[i]; c.steer = q[1]; c.throttle = q[2]; c.brake = q[3]; c.handbrake = q[4]; if (++k >= q[0]) { i++; k = 0; } } else { c.throttle = 0; c.brake = 0.5; } return c; }; f.restart = () => { i = k = 0; }; return f; }
 
 function finished(r) {
-  if (S.mode === 'race' && r.player) setTimeout(raceResult, 900);
-  if (S.mode === 'trial' && r.player) setTimeout(trialResult, 900);
+  if (S.mode === 'race' && r.player) setTimeout(raceResult, 3400);
+  if (S.mode === 'trial' && r.player) setTimeout(trialResult, 3400);
 }
 
 // ---- Modos ------------------------------------------------------------------------------------
@@ -218,7 +218,7 @@ function raceStart() {
 function gapNow() { const [a, b] = S.runners, m = Math.min(a.mark, b.mark); return m > S.track.startS + 2 ? b.times[m] - a.times[m] : 0; }
 const slideText = (r) => (r.slide?.best ? `Você andou ${num(r.slide.total, 0)} m de lado; a maior deriva teve ${num(r.slide.best, 0)} m e ${num(r.slide.bestAngle, 0)}°.` : 'Nenhuma deriva desta vez.');
 function raceResult() {
-  if (S.mode !== 'race') return; const [a, b] = S.runners, win = !b.finish || a.finish <= b.finish, e = $('#result'); let line;
+  if (S.mode !== 'race' || !S.runners[0]?.finish) return; const [a, b] = S.runners, win = !b.finish || a.finish <= b.finish, e = $('#result'); let line;
   if (b.finish) line = `Você fez ${clock(a.finish)} e ela, ${clock(b.finish)}. Diferença de ${num(Math.abs(a.finish - b.finish), 2)} s.`; else line = `Você fez ${clock(a.finish)}. Ela ainda está ${num(S.track.finishS - b.car.loc.s, 0)} m atrás.`;
   const list = rivals(), i = list.findIndex((q) => q.key === rivalKey), next = win && list[i + 1]; const best = store.read('touge.vitorias') ?? {}; if (win) { best[rivalKey] = 1; store.write('touge.vitorias', best); }
   e.innerHTML = `<h2>${win ? 'Você ganhou' : 'Ela chegou na frente'}</h2><p>${line} ${a.car.hits ? `Você bateu ${a.car.hits} ${a.car.hits === 1 ? 'vez' : 'vezes'}` : 'Você não bateu'}; ela, ${b.car.hits || 'nenhuma'}. ${slideText(a)}</p><canvas></canvas><div class="row"><button type="button" class="main" data-again>De novo</button>${next ? `<button type="button" data-next>Próxima: ${next.name}</button>` : ''}<button type="button" data-see>Ver o cérebro dela</button><button type="button" data-pick>Trocar rival</button></div>`; e.hidden = false; gapChart(e.querySelector('canvas'), S.gaps);
@@ -254,7 +254,7 @@ function enterTrial() {
   mini.setNet(T.final.weights, profile(T.final.weights)); agree.sum = agree.n = 0; setRunners(list); S.phase = 'ready'; $('#place').textContent = 'Acelere para largar';
 }
 function trialResult() {
-  if (S.mode !== 'trial') return; const a = S.runners[0], old = store.read(GHOST), record = !old || a.finish < old.time, tape = S.tape.slice(); if (record) store.write(GHOST, { time: a.finish, tape });
+  if (S.mode !== 'trial' || !S.runners[0]?.finish) return; const a = S.runners[0], old = store.read(GHOST), record = !old || a.finish < old.time, tape = S.tape.slice(); if (record) store.write(GHOST, { time: a.finish, tape });
   const e = $('#result'); e.innerHTML = `<h2>${clock(a.finish)}</h2><p>${record ? (old ? `Melhor volta, ${num(old.time - a.finish, 2)} s mais rápida que a anterior.` : 'Primeira volta guardada. Agora você corre contra ela.') : `Faltaram ${num(a.finish - old.time, 2)} s para a sua melhor, ${clock(old.time)}.`} A Lenda da Serra faz ${clock((T.champion ?? T.levels.at(-1)).time)}. ${slideText(a)}</p><p>Em ${num(agree.sum / Math.max(1, agree.n) * 100, 0)}% da volta, você e a rede fariam a mesma coisa com volante e freio.</p><div class="row"><button type="button" class="main" data-again>De novo</button><button type="button" data-ai aria-pressed="${withAi}">Fantasma da IA</button><button type="button" data-menu>Menu</button></div>`; e.hidden = false;
   e.querySelector('[data-again]').addEventListener('click', () => enter('trial')); e.querySelector('[data-menu]').addEventListener('click', () => enter('menu')); e.querySelector('[data-ai]').addEventListener('click', (q) => { withAi = !withAi; q.target.setAttribute('aria-pressed', withAi); });
 }
@@ -316,7 +316,7 @@ function frame(now) {
   if (S.mode === 'watch' && S.runners.some((r) => r.over)) { for (const r of S.runners) if (r.over) { r.over = false; placeCar(r.car, S.track, S.track.length - 20, r.d, 0); stage.keep(r); S.rest ??= S.clock + 16; } } else if (S.mode !== 'race' && S.mode !== 'trial' && lead && (lead.over || (S.clock > 6 && speedOf(lead.car) < 0.3 && S.mode !== 'evolution' && S.mode !== 'watch' && lead.idle++ > 240))) { lead.over = false; lead.idle = 0; relaunch(); }
   for (const r of S.runners) { r.idle ??= 0; if (speedOf(r.car) > 0.5) r.idle = 0; if (r.over) { r.over = false; if (S.mode === 'race' || S.mode === 'trial') { placeCar(r.car, S.track, S.track.length - 20, r.d, 0); stage.keep(r); } } }
   let shown = null, saved = null; if (S.mode === 'brain' && S.paused && S.hist[S.cursor]) { shown = S.hist[S.cursor]; saved = S.runners[0].car; S.runners[0].car = shown.car; stage.keep(S.runners[0]); }
-  overlay(now); fade(); stage.render(S.paused ? 1 : S.acc / DT, S.paused ? dt : dt * S.speed, { focus: S.focus, view: S.view, still: S.paused });
+  overlay(now); fade(); stage.render(S.paused ? 1 : S.acc / DT, S.paused ? dt : dt * S.speed, { focus: S.focus, view: (S.mode === 'race' || S.mode === 'trial' || S.mode === 'watch') && lead.finish ? 'finish' : S.view, still: S.paused });
   hud(now); if (saved) S.runners[0].car = saved;
   audio.update(lead.car, lead.ctl.throttle ?? 0, speedOf(lead.car), S.paused || S.mode === 'menu' || S.mode === 'how' || !$('#setup').hidden, rivalSound());
   if (++frames && now - fpsAt > 1000) { window.__fps = frames * 1000 / (now - fpsAt); if (now > 6000) stage.tuneQuality(window.__fps); frames = 0; fpsAt = now; }

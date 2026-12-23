@@ -2,6 +2,7 @@
 // terreno, cedros, cidade no vale e céu. Nada aqui interfere na física.
 import * as THREE from '../../vendor/three/three.module.js';
 import { nightMaterial, Mesher, FOG } from './night.js';
+import { buildArrows, buildTunnel, TUNNEL } from './neon.js';
 
 const LAMP = [0.50, 0.86, 1.0]; // lâmpada de mercúrio, branca puxando para o azul
 
@@ -45,44 +46,48 @@ export function buildWorld(parent, track) {
     const u = Math.min(cw - 1.001, Math.max(0, (x - ax) / C)), v = Math.min(ch - 1.001, Math.max(0, (z - az) / C)), a = Math.floor(u), b = Math.floor(v), f = u - a, g = v - b, q = a * ch + b;
     return coarse[q] * (1 - f) * (1 - g) + coarse[q + ch] * f * (1 - g) + coarse[q + 1] * (1 - f) * g + coarse[q + ch + 1] * f * g;
   };
-  const CLEAR = track.wall + 3.6;
+  const CLEAR = track.wall + 3.6, HILL = track.finishS + 4; // daqui em diante a pista corre dentro da montanha
   function ground(x, z) {
     const natural = hill(x, z) + (noise2(x * 0.012, z * 0.012) - 0.5) * 22 + (noise2(x * 0.05, z * 0.05) - 0.5) * 7;
-    let near = 1e9, w = 0, h = 0, cap = 1e9;
+    let near = 1e9, w = 0, h = 0, cap = 1e9, ni = 0;
     const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
     for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
       const list = cells.get((ci + a) + ',' + (cj + b));
       if (!list) continue;
       for (const i of list) {
         const dx = x - track.x[i], dz = z - track.z[i], d2 = dx * dx + dz * dz;
-        if (d2 < near) near = d2;
+        if (d2 < near) { near = d2; ni = i; }
         // Teto: o chão nunca passa de cada trecho de pista por perto. A média sozinha falhava nos
         // grampos, onde a perna de cima puxava o terreno para dentro da de baixo.
         if (d2 < 900) { const r = Math.sqrt(d2), c = track.y[i] - 0.5 + (r > CLEAR ? (r - CLEAR) * 2.2 : 0); if (c < cap) cap = c; }
         const q = 1 / (d2 * d2 + 1); w += q; h += q * track.y[i];
       }
     }
-    if (w === 0) return { y: natural, near: 1e3 };
+    if (w === 0) return { y: natural, near: 1e3, inside: false };
     near = Math.sqrt(near);
+    if (ni > HILL) { const roof = track.y[ni] + 9.6 + Math.min(9, (ni - HILL) * 0.09) + (noise2(x * 0.09, z * 0.09) - 0.5) * 1.6; return { y: roof + (Math.max(natural, roof - 6) - roof) * step(13, 60, near), near, inside: true, s: ni }; }
     const flat = h / w - 0.5 - step(5.5, 9, near) * 0.3;
-    return { y: Math.min(cap, flat + (natural - flat) * step(7.5, 44, near)), near };
+    return { y: Math.min(cap, flat + (natural - flat) * step(7.5, 44, near)), near, inside: false, s: ni };
   }
 
   // Postes: um a cada 46 m, sempre do lado de fora da curva; alguns apagados, como na vida real.
+  // Altura do muro de contenção num ponto; 0 onde há só guard-rail.
+  const wallAt = (i, side) => { const p = at(i, side * (track.wall + 5)), high = ground(p[0], p[2]).y - track.y[i]; return high > 0.5 && Math.abs(track.kappa[i]) < 0.045 && i < track.finishS - 14 ? Math.min(4.2, 1.6 + high * 0.55) : 0; };
   const lamps = [];
-  for (let i = 22; i < track.n - 10; i += 46) {
+  for (let i = 22; i < track.finishS - 12; i += 46) {
     if (hash2(i, 3) < 0.16) continue;
     const side = track.kappa[i] > 0.004 ? -1 : track.kappa[i] < -0.004 ? 1 : (i / 46) % 2 < 1 ? 1 : -1;
     const head = at(i, side * (track.wall - 1.5), 6.1);
-    lamps.push({ i, side, x: head[0], y: head[1], z: head[2], power: 0.8 + hash2(i, 9) * 0.4 });
+    lamps.push({ i, side, x: head[0], y: head[1], z: head[2], power: 0.8 + hash2(i, 9) * 0.4, back: wallAt(i - i % 2, side) ? 1.0 : 0.35 });
   }
   // Máquinas de bebida: o ponto de luz mais comum de uma serra japonesa à noite.
   const machines = [];
-  for (let i = track.startS + 26; i < track.n - 40; i += 1) {
+  for (let i = track.startS + 26; i < track.finishS - 60; i += 1) {
     if (Math.abs(track.kappa[i]) > 0.002 || (machines.length && i - machines.at(-1).i < 420)) continue;
-    const side = hash2(i, 5) < 0.5 ? -1 : 1, o = at(i, side * (track.wall + 1.15), 0); machines.push({ i, side, o });
+    const side = hash2(i, 5) < 0.5 ? -1 : 1; if (wallAt(i - i % 2, side) || wallAt(i - i % 2 + 2, side)) continue; const o = at(i, side * (track.wall + 1.15), 0); machines.push({ i, side, o });
     const front = at(i, side * (track.wall - 0.4), 2.1); lamps.push({ i, side, x: front[0], y: front[1], z: front[2], power: 0.24, hidden: true });
   }
+  const gate = at(track.finishS - 2, 0);
   const lightAt = (x, y, z) => {
     let e = 0;
     for (const l of lamps) {
@@ -91,7 +96,9 @@ export function buildWorld(parent, track) {
       const r2 = h2 + dy * dy;
       e += l.power * 34 * dy / Math.sqrt(r2) / (r2 + 6) * (1 - h2 / 1600);
     }
-    return [e * LAMP[0], e * LAMP[1], e * LAMP[2]];
+    // O neon da chegada tinge de rosa a pista e os carros.
+    const g = gate && (x - gate[0]) ** 2 + (z - gate[2]) ** 2, p = g !== null && g < 2500 ? 15 / (g + 34) * (1 - g / 2500) : 0;
+    return [e * LAMP[0] + p, e * LAMP[1] + p * 0.16, e * LAMP[2] + p * 0.55];
   };
 
   // Asfalto.
@@ -110,12 +117,11 @@ export function buildWorld(parent, track) {
   const steel = [0.42, 0.45, 0.50], concrete = [0.24, 0.24, 0.27];
   const built = new Mesher(lightAt);
   for (const side of [-1, 1]) {
-    for (let i = 0; i + 2 < track.n; i += 2) {
+    for (let i = 0; i + 2 <= track.finishS + 1; i += 2) {
       const j = i + 2, w = side * (track.wall + 0.02);
-      const probe = at(i, side * (track.wall + 5)), high = ground(probe[0], probe[2]).y - track.y[i];
-      const wall = high > 0.5 && Math.abs(track.kappa[i]) < 0.045;
+      const wall = wallAt(i, side);
       if (wall) {
-        const h = Math.min(4.2, 1.6 + high * 0.55);
+        const h = wall;
         const tone = 0.85 + 0.3 * hash2(Math.floor(i / 6), side);
         built.quad(at(i, w, -0.1), at(j, w, -0.1), at(j, w + side * 0.5, h), at(i, w + side * 0.5, h), concrete.map((c) => c * tone));
         built.quad(at(i, w + side * 0.5, h), at(j, w + side * 0.5, h), at(j, w + side * 7, h + 0.5), at(i, w + side * 7, h + 0.5), [0.035, 0.05, 0.045]);
@@ -126,20 +132,16 @@ export function buildWorld(parent, track) {
         if (i % 4 === 0) built.box(at(i, w + side * 0.12, 0.3), [track.tx[i], track.tz[i]], [-track.tz[i], track.tx[i]], 0.05, 0.5, 0.06, [0.3, 0.31, 0.34]);
         built.quad(at(i, w, 0), at(j, w, 0), at(j, w + side * 3, -5), at(i, w + side * 3, -5), [0.05, 0.06, 0.06]);
       }
-      // Olhos-de-gato: brancos à esquerda, vermelhos à direita.
-      if (i % 8 === 0) built.box(at(i, w - side * 0.03, wall ? 0.9 : 0.88), [track.tx[i], track.tz[i]], [-track.tz[i], track.tx[i]], 0.035, 0.07, 0.05, [0.3, 0.3, 0.3], side < 0 ? 1.3 : 0.9);
+      // Refletores: no guard-rail ficam em cima do poste, do lado de fora; no muro, colados no concreto
+      // e acompanhando a inclinação dele. Brancos à esquerda, vermelhos à direita.
+      if (i % 8 === 0) {
+        const f = [track.tx[i], track.tz[i]], n = [-track.tz[i], track.tx[i]], shine = side < 0 ? 1.3 : 0.9;
+        if (wall) {
+          const h = wall, lean = (y) => w + side * 0.5 * (y + 0.1) / (h + 0.1) - side * 0.012, P = (u, y) => { const q = at(i, lean(y), y); return [q[0] + f[0] * u, q[1], q[2] + f[1] * u]; };
+          built.quad(P(0.10, 0.86), P(0.24, 0.86), P(0.24, 1.0), P(0.10, 1.0), [0.3, 0.3, 0.3], shine);
+        } else built.box(at(i, w + side * 0.12, 0.86), f, n, 0.035, 0.06, 0.045, [0.3, 0.3, 0.3], shine);
+      }
     }
-  }
-  // Placas de seta do lado de fora das curvas fechadas.
-  for (let i = 0; i < track.n - 4; i += 6) {
-    const k = track.kappa[i];
-    if (Math.abs(k) < 0.018) continue;
-    const out = -Math.sign(k), f = [track.tx[i], track.tz[i]], s = [-track.tz[i], track.tx[i]];
-    const o = at(i, out * (track.wall + 0.35), 1.45);
-    built.box(o, s, f, 0.03, 0.42, 0.40, [0.05, 0.03, 0.10]);
-    // A seta aponta para onde a pista vira, desenhada na face voltada para quem chega.
-    const face = (u, v) => [o[0] + s[0] * -out * 0.05 + f[0] * u, o[1] + v, o[2] + s[1] * -out * 0.05 + f[1] * u];
-    for (const up of [1, -1]) built.quad(face(-0.26, up * 0.32), face(-0.02, up * 0.32), face(0.26, 0), face(0.02, 0), [0.45, 0.4, 0.62], 1.1);
   }
   // Portal torii na largada.
   { const i = track.startS + 20, f = [track.tx[i], track.tz[i]], s = [-track.tz[i], track.tx[i]], red = [0.42, 0.035, 0.085], W = track.wall + 0.75;
@@ -151,7 +153,7 @@ export function buildWorld(parent, track) {
   // Postes.
   for (const l of lamps) {
     if (l.hidden) continue;
-    const i = l.i, f = [track.tx[i], track.tz[i]], s = [-track.tz[i], track.tx[i]], w = l.side * (track.wall + 0.35);
+    const i = l.i, f = [track.tx[i], track.tz[i]], s = [-track.tz[i], track.tx[i]], w = l.side * (track.wall + l.back);
     built.box(at(i, w, 3.0), f, s, 0.07, 3.3, 0.07, [0.16, 0.17, 0.2]);
     built.box(at(i, (w + l.side * (track.wall - 1.5)) / 2, 6.25), f, s, 0.04, 0.04, 0.95, [0.16, 0.17, 0.2]);
   }
@@ -178,7 +180,7 @@ export function buildWorld(parent, track) {
   // com células grossas a altura é interpolada, para não abrir fresta.
   const D = (a, b) => dists[a * (nz + 1) + b], fine = new Uint8Array(nx * nz), isFine = (a, b) => a >= 0 && b >= 0 && a < nx && b < nz && fine[a * nz + b] === 1;
   for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) fine[a * nz + b] = Math.min(D(a, b), D(a + 1, b), D(a, b + 1), D(a + 1, b + 1)) < 24 ? 1 : 0;
-  const ids = new Map(), N = 3, tone = (a, b) => 0.7 + 0.6 * hash2(a, b);
+  const ids = new Map(), N = 3, info = [], tone = (a, b) => 0.7 + 0.6 * hash2(a, b);
   const slope = (a, b) => { const n = [H(a - 1, b) - H(a + 1, b), 2 * G, H(a, b - 1) - H(a, b + 1)], l = Math.hypot(...n); return n.map((q) => q / l); };
   const put = (u, v) => {
     const key = u * 100003 + v; if (ids.has(key)) return ids.get(key);
@@ -187,11 +189,11 @@ export function buildWorld(parent, track) {
     else if (!q && !(isFine(a, b) && isFine(a, b - 1))) y = H(a, b) + (H(a + 1, b) - H(a, b)) * p / N;
     else if (!p && !(isFine(a, b) && isFine(a - 1, b))) y = H(a, b) + (H(a, b + 1) - H(a, b)) * q / N;
     else y = ground(ax + u * G / N, az + v * G / N).y;
-    const t = tone(a, b), id = land.vertex([ax + u * G / N, y, az + v * G / N], slope(Math.min(nx, Math.round(u / N)), Math.min(nz, Math.round(v / N))), [0.030 * t, 0.046 * t, 0.042 * t]); ids.set(key, id); return id;
+    const here = ground(ax + u * G / N, az + v * G / N), t = tone(a, b), id = land.vertex([ax + u * G / N, y, az + v * G / N], slope(Math.min(nx, Math.round(u / N)), Math.min(nz, Math.round(v / N))), [0.030 * t, 0.046 * t, 0.042 * t]); ids.set(key, id); info[id] = here; return id;
   };
   for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) {
     const k = isFine(a, b) ? 1 : N;
-    for (let u = a * N; u < (a + 1) * N; u += k) for (let v = b * N; v < (b + 1) * N; v += k) { const p = put(u, v), q = put(u + k, v), r = put(u + k, v + k), t = put(u, v + k); land.i.push(p, t, r, p, r, q); }
+    for (let u = a * N; u < (a + 1) * N; u += k) for (let v = b * N; v < (b + 1) * N; v += k) { const p = put(u, v), q = put(u + k, v), r = put(u + k, v + k), t = put(u, v + k); for (const tri of [[p, t, r], [p, r, q]]) { const c = tri.map((x) => info[x]); if (c.some((x) => x.inside) && c.some((x) => x.near < 8)) continue; land.i.push(...tri); } }
   }
   scene.add(new THREE.Mesh(land.geometry(), nightMaterial()));
 
@@ -206,7 +208,7 @@ export function buildWorld(parent, track) {
   const spots = [];
   for (let k = 0; k < 60000 && spots.length < 7000; k++) {
     const x = ax + rand() * (bx - ax), z = az + rand() * (bz - az), q = ground(x, z);
-    if (q.near < 9.5 || (q.near > 60 && rand() < 0.72) || q.near < 14 && rand() < 0.4) continue;
+    if (q.near < (q.inside ? 13 : 9.5) || (Math.abs(q.s - track.finishS + 8) < 24 && q.near < 19) || (q.near > 60 && rand() < 0.72) || q.near < 14 && rand() < 0.4) continue;
     if (noise2(x * 0.03, z * 0.03) < 0.3) continue;
     spots.push([x, q.y, z]);
   }
@@ -222,6 +224,7 @@ export function buildWorld(parent, track) {
   forest.frustumCulled = false;
   scene.add(forest);
 
+  scene.add(buildArrows(track, at), ...buildTunnel(track, at));
   scene.add(buildSky(), buildCity(rand, track.x[track.n - 1], track.y[track.n - 1], (az + bz) / 2));
   const halos = buildHalos(lamps.filter((l) => !l.hidden));
   scene.add(halos);

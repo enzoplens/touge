@@ -25,7 +25,9 @@ export function randomRoad(seed, meters = 700) {
 // Para jogar, a estrada não pode cruzar com ela mesma; no treino isso não faz diferença.
 export function playableRoad(seed, meters = 1700) {
   for (let k = 0; k < 400; k++) {
-    const def = randomRoad((seed * 7919 + k * 104729) >>> 0, meters), track = buildTrack(def);
+    const def = randomRoad((seed * 7919 + k * 104729) >>> 0, meters);
+    def.segments[def.segments.length - 1][0] += 400; def.finishFromEnd += 400; // túnel da chegada
+    const track = buildTrack(def);
     if (clearance(track).distance > 16) return Object.assign(track, { id: `estrada-${seed}` });
   }
   return null;

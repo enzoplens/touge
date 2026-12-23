@@ -7,7 +7,7 @@ export function buildCar(self, colors) {
   const { paint, lower, stripe } = colors;
   const uniforms = {
     uCarGlow: { value: new THREE.Vector3() }, uLampPos: { value: new THREE.Vector3(0, 50, 0) },
-    uLampCol: { value: new THREE.Vector3() }, uSelf: { value: self }, uFade: { value: 1 },
+    uLampCol: { value: new THREE.Vector3() }, uSelf: { value: self }, uFade: { value: 1 }, uLivery: { value: new THREE.Vector3(...stripe) },
   };
   const material = nightMaterial('CAR', uniforms);
   const m = new Mesher();
@@ -58,16 +58,30 @@ export function buildCar(self, colors) {
   for (const k of [1, -1]) m.box([-1.92, 0.955, k * 0.55], F, S, 0.05, 0.07, 0.015, lower);
   // Faróis escamoteáveis levantados.
   for (const k of [1, -1]) {
-    m.box([1.60, 0.775, k * 0.56], F, S, 0.13, 0.085, 0.15, paint, 0, 0.9);
-    m.box([1.735, 0.780, k * 0.56], F, S, 0.006, 0.058, 0.115, [1, 0.97, 0.9], 0, 0, 3);
+    m.box([1.58, 0.755, k * 0.55], F, S, 0.12, 0.072, 0.135, paint, 0, 0.9); m.box([1.704, 0.762, k * 0.55], F, S, 0.004, 0.062, 0.125, black);
+    m.box([1.71, 0.762, k * 0.55], F, S, 0.005, 0.045, 0.105, [1, 0.97, 0.9], 0, 0, 3);
   }
-  // Caixas de roda.
-  for (const x of [1.14, -1.28]) for (const k of [1, -1]) {
-    for (let q = 0; q < 12; q++) {
-      const t0 = Math.PI * q / 11 - 0.12, t1 = Math.PI * (q + 1) / 11 - 0.12, R = 0.365, z = k * 0.848;
-      m.quad([x, 0.29, z], [x + Math.cos(t0) * R, 0.29 + Math.sin(t0) * R, z], [x + Math.cos(t1) * R, 0.29 + Math.sin(t1) * R, z], [x, 0.29, z], black, 0, 0);
-    }
+  // Caixas de roda. O shader recorta um buraco redondo na lataria; aqui ficam o fundo preto, bem para
+  // dentro, e o para-lama. Assim nada passa na frente do pneu, nem com a roda toda virada na deriva.
+  for (const x of [1.14, -1.28]) for (const k of [1, -1]) for (let q = 0; q < 18; q++) {
+    const full = (e) => e / 18 * 6.2832, A = (t, r, z) => [x + Math.cos(t) * r, 0.29 + Math.sin(t) * r, k * z];
+    m.quad([x, 0.29, k * 0.46], A(full(q), 0.40, 0.46), A(full(q + 1), 0.40, 0.46), [x, 0.29, k * 0.46], [0.006, 0.006, 0.008], 0, 0);
+    const t0 = -0.12 + (Math.PI + 0.24) * q / 18, t1 = -0.12 + (Math.PI + 0.24) * (q + 1) / 18;
+    m.quad(A(t0, 0.36, 0.86), A(t1, 0.36, 0.86), A(t1, 0.38, 0.46), A(t0, 0.38, 0.46), [0.008, 0.008, 0.01], 0, 0);
+    m.quad(A(t0, 0.352, 0.898), A(t1, 0.352, 0.898), A(t1, 0.375, 0.902), A(t0, 0.375, 0.902), paint, 0, 0.95);
+    m.quad(A(t0, 0.375, 0.902), A(t1, 0.375, 0.902), A(t1, 0.45, 0.822), A(t0, 0.45, 0.822), paint, 0, 0.95);
+    m.quad(A(t0, 0.352, 0.898), A(t1, 0.352, 0.898), A(t1, 0.36, 0.84), A(t0, 0.36, 0.84), [0.01, 0.01, 0.012], 0, 0);
   }
+  // Detalhes: lábio dianteiro, saias, difusor, escapes, entradas no capô e maçanetas.
+  const carbon = [0.022, 0.022, 0.028], chrome = [0.42, 0.43, 0.5];
+  m.box([1.95, 0.168, 0], F, S, 0.11, 0.012, 0.74, carbon, 0, 0.7); m.box([-0.07, 0.165, 0.84], F, S, 0.80, 0.045, 0.035, carbon, 0, 0.7); m.box([-0.07, 0.165, -0.84], F, S, 0.80, 0.045, 0.035, carbon, 0, 0.7);
+  m.box([-2.03, 0.27, 0], F, S, 0.05, 0.085, 0.60, carbon, 0, 0.5); for (let q = -2; q <= 2; q++) m.box([-2.09, 0.25, q * 0.2], F, S, 0.05, 0.07, 0.008, carbon, 0, 0.5);
+  for (const k of [1, -1]) {
+    m.box([-2.09, 0.30, k * 0.52], F, S, 0.06, 0.042, 0.042, chrome, 0, 1.4); m.box([-2.155, 0.30, k * 0.52], F, S, 0.002, 0.03, 0.03, [0.004, 0.004, 0.005]);
+    m.box([1.12, 0.778, k * 0.30], F, S, 0.16, 0.012, 0.085, black, 0, 0.3); for (let q = 0; q < 3; q++) m.box([1.03 + q * 0.085, 0.792, k * 0.30], F, S, 0.012, 0.012, 0.085, carbon, 0, 0.8);
+    m.box([-0.28, 0.735, k * 0.815], F, S, 0.07, 0.013, 0.012, chrome, 0, 1.2); m.box([2.045, 0.445, k * 0.55], F, S, 0.012, 0.028, 0.13, [0.7, 0.85, 1], 0, 0, 0.8);
+  }
+  m.box([2.05, 0.47, 0], F, S, 0.01, 0.018, 0.07, chrome, 0, 1.4);
   const body = new THREE.Mesh(m.geometry(), material);
 
   // Lanterna: régua vermelha dividida em blocos, geometria à parte para acender no freio.
@@ -77,19 +91,19 @@ export function buildCar(self, colors) {
   const tail = new THREE.Mesh(t.geometry(), tailMaterial);
 
   // Rodas.
-  const w = new Mesher(), N = 20, R = 0.295, W = 0.105;
+  const w = new Mesher(), N = 24, R = 0.295, W = 0.12, rim = colors.rim ?? [0.46, 0.47, 0.54];
   for (let q = 0; q < N; q++) {
     const c = [q, q + 1].map((e) => [Math.cos(e / N * 6.2832), Math.sin(e / N * 6.2832)]);
     const P = (k, r, z) => [c[k][0] * r, c[k][1] * r, z];
     w.quad(P(0, R, -W), P(1, R, -W), P(1, R, W), P(0, R, W), [0.02, 0.02, 0.022]);
     for (const z of [-W, W]) {
       w.quad(P(0, R, z), P(1, R, z), P(1, 0.21, z), P(0, 0.21, z), [0.024, 0.024, 0.027]);
-      w.quad(P(0, 0.21, z), P(1, 0.21, z), P(1, 0.18, z), P(0, 0.18, z), [0.55, 0.56, 0.62], 0, 1);
-      w.quad(P(0, 0.18, z * 0.7), P(1, 0.18, z * 0.7), P(1, 0, z * 0.9), P(0, 0, z * 0.9), q % 5 < 2 ? [0.5, 0.51, 0.58] : [0.02, 0.02, 0.025], 0, q % 5 < 2 ? 1 : 0);
+      w.quad(P(0, 0.21, z), P(1, 0.21, z), P(1, 0.185, z), P(0, 0.185, z), [0.55, 0.56, 0.62], 0, 0.9);
+      w.quad(P(0, 0.18, z * 0.7), P(1, 0.18, z * 0.7), P(1, 0, z * 0.9), P(0, 0, z * 0.9), q % 4 < 2 ? rim : [0.012, 0.012, 0.015], 0, q % 4 < 2 ? 0.9 : 0);
     }
   }
   const wheelGeo = w.geometry(), wheels = [];
-  for (const [x, z] of [[1.14, 0.735], [1.14, -0.735], [-1.28, 0.735], [-1.28, -0.735]]) {
+  for (const [x, z] of [[1.14, 0.772], [1.14, -0.772], [-1.28, 0.772], [-1.28, -0.772]]) {
     const pivot = new THREE.Group(), wheel = new THREE.Mesh(wheelGeo, material);
     pivot.position.set(x, 0.29, z); pivot.add(wheel); wheels.push({ pivot, wheel });
   }

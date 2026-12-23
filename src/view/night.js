@@ -22,7 +22,13 @@ attribute float retro;
 attribute vec3 iGlow;
 #endif
 varying vec3 vPos; varying vec3 vN; varying vec3 vCol; varying vec3 vGlow; varying float vRetro; varying vec2 vUv;
+#ifdef CAR
+varying vec3 vObj; varying vec3 vObjN;
+#endif
 void main() {
+  #ifdef CAR
+  vObj = position; vObjN = normal;
+  #endif
   vec4 p = vec4(position, 1.0);
   vec3 n = normal;
   vGlow = glow;
@@ -40,7 +46,7 @@ uniform vec3 uHeadPos[2]; uniform vec3 uHeadDir[2]; uniform float uHeadOn[2];
 uniform vec3 uTailPos[2]; uniform float uTailOn[2];
 uniform vec3 uFog; uniform float uFogDensity;
 #ifdef CAR
-uniform vec3 uCarGlow; uniform vec3 uLampPos; uniform vec3 uLampCol; uniform float uSelf; uniform float uFade;
+uniform vec3 uCarGlow; uniform vec3 uLampPos; uniform vec3 uLampCol; uniform float uSelf; uniform float uFade; uniform vec3 uLivery; varying vec3 vObj; varying vec3 vObjN;
 #endif
 varying vec3 vPos; varying vec3 vN; varying vec3 vCol; varying vec3 vGlow; varying float vRetro; varying vec2 vUv;
 
@@ -52,6 +58,8 @@ float noise(vec2 p) {
 
 void main() {
   #ifdef CAR
+  // Buraco das rodas na lataria.
+  if (abs(vObj.z) > 0.62 && abs(vUv.x - 0.95) > 0.002 && min(distance(vObj.xy, vec2(1.14, 0.29)), distance(vObj.xy, vec2(-1.28, 0.29))) < 0.355 && vUv.x > 0.05) discard;
   if (uFade < 0.99 && hash(floor(gl_FragCoord.xy)) > uFade) discard;
   #endif
   vec3 N = normalize(vN);
@@ -82,6 +90,29 @@ void main() {
   retro += line * 0.16;
   // Vala rasa entre o asfalto e o guard-rail.
   albedo *= 1.0 - 0.72 * smoothstep(4.3, 4.42, ad) * (1.0 - smoothstep(4.78, 4.86, ad));
+  #endif
+
+  #ifdef CAR
+  // Pintura (uv.x = 1): flocos metálicos, faixas e linhas de porta, desenhados no espaço do carro.
+  if (abs(vUv.x - 1.0) < 0.01) {
+    float ac = fwidth(vObj.x) + 0.004, sideways = step(0.55, abs(vObjN.z)), upward = 1.0 - sideways;
+    // Lateral: três cortes diagonais que afinam para a frente.
+    float u = vObj.x + (vObj.y - 0.5) * 1.15, cut = 0.0;
+    cut = max(cut, smoothstep(-1.62 - ac, -1.62, u) * smoothstep(-0.92 + ac, -0.92, u));
+    cut = max(cut, smoothstep(-0.80 - ac, -0.80, u) * smoothstep(-0.56 + ac, -0.56, u));
+    cut = max(cut, smoothstep(-0.44 - ac, -0.44, u) * smoothstep(-0.34 + ac, -0.34, u));
+    // Capô, teto e tampa: uma faixa larga e outra fina, deslocadas para um lado.
+    float az = fwidth(vObj.z) + 0.004, top = smoothstep(0.10 - az, 0.10, vObj.z) * smoothstep(0.34 + az, 0.34, vObj.z) + smoothstep(0.39 - az, 0.39, vObj.z) * smoothstep(0.42 + az, 0.42, vObj.z);
+    float mark = clamp(cut * sideways + top * upward, 0.0, 1.0);
+    vec3 ink = mix(uLivery, uLivery.brg, smoothstep(-1.7, 1.6, vObj.x) * 0.35) * 0.62;
+    albedo = mix(albedo, ink, mark * 0.92);
+    // Vãos das portas, do capô e da tampa.
+    float gap = sideways * step(0.22, vObj.y) * step(vObj.y, 0.86) * (smoothstep(0.011, 0.004, abs(vObj.x - 0.66 + vObj.y * 0.10)) + smoothstep(0.011, 0.004, abs(vObj.x + 0.50)));
+    gap += upward * (smoothstep(0.011, 0.004, abs(vObj.x - 0.93)) + smoothstep(0.011, 0.004, abs(vObj.x + 1.66))) * step(abs(vObj.z), 0.70);
+    albedo *= 1.0 - 0.8 * clamp(gap, 0.0, 1.0);
+    float near = 1.0 / (1.0 + eye * 0.35);
+    albedo *= 1.0 + (hash(floor(vObj.xy * 420.0) + floor(vObj.z * 420.0)) - 0.5) * 0.16 * near;
+  }
   #endif
 
   vec3 light = mix(vec3(0.012, 0.010, 0.030), vec3(0.030, 0.034, 0.092), N.y * 0.5 + 0.5);

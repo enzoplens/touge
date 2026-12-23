@@ -22,7 +22,7 @@ export function intrusions(track) {
       for (let a = Math.floor(Math.min(...x) / CELL); a <= Math.floor(Math.max(...x) / CELL); a++) for (let c = Math.floor(Math.min(...z) / CELL); c <= Math.floor(Math.max(...z) / CELL); c++) for (const s of spots.get(a + ',' + c) ?? []) {
         const u = ((z[1] - z[2]) * (s[0] - x[2]) + (x[2] - x[1]) * (s[1] - z[2])) / den, v = ((z[2] - z[0]) * (s[0] - x[2]) + (x[0] - x[2]) * (s[1] - z[2])) / den;
         if (u < 0 || v < 0 || u + v > 1) continue;
-        const h = u * p[A + 1] + v * p[B + 1] + (1 - u - v) * p[C + 1] - s[2]; if (h > 0.02 && h < 4.5) bad.add(s[3]);
+        const h = u * p[A + 1] + v * p[B + 1] + (1 - u - v) * p[C + 1] - s[2]; if (h > 0.02 && h < (s[3] > track.finishS - 2 ? 3 : 4.5)) bad.add(s[3]); // no túnel o arco fecha acima de 3 m
       }
     }
   });

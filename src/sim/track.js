@@ -17,8 +17,9 @@ export const SERRA = {
     [62, -30, -6], [40, 0, -7], [95, 34, -6], [120, 0, -9], [80, -120, -8], [44, 26, -6],
     [55, 0, -7], [47, -14, -4], [70, 0, -8], [48, 15, -4], [70, 0, -8], [49, -15, -4], [80, 0, -8],
     [70, 40, -7], [45, -28, -6], [45, 28, -6], [45, -28, -6], [150, 0, -9],
-    [90, 90, -8], [60, -45, -7], [35, 0, -7], [52, 17, -4], [60, 0, -7], [75, -36, -6], [230, 0, -5],
+    [90, 90, -8], [60, -45, -7], [35, 0, -7], [52, 17, -4], [60, 0, -7], [75, -36, -6], [630, 0, -5],
   ],
+  finishFromEnd: 490, // depois da chegada vem um túnel de 490 m, só para o carro sumir na montanha
   // Onde cada nome começa, em metros.
   places: [[0, 'Mirante'], [135, 'Descida do Cedro'], [345, 'Grampo da Lanterna'], [490, 'Grampo do Poço'], [610, 'Vento Leste'], [890, 'Ferradura Longa'], [1003, 'Reta do Silêncio'], [1240, 'Três Degraus'], [1650, 'Costura'], [1871, 'Reta da Neblina'], [2170, 'Última Lanterna'], [2393, 'Portão do Vale']],
 };
