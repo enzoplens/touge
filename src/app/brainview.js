@@ -21,7 +21,7 @@ export function createBrainView(canvas, { onSelect, compact = false } = {}) {
     const r = Math.min(2, devicePixelRatio || 1), cw = canvas.clientWidth, ch = canvas.clientHeight;
     if (cw === W && ch === H && r === R) return;
     W = cw; H = ch; R = r; canvas.width = W * r; canvas.height = H * r;
-    const top = compact ? 12 : 26, bot = compact ? 8 : 14, xi = compact ? 14 : Math.min(150, W * 0.27), xo = W - (compact ? 74 : Math.min(128, W * 0.25)), xh = (xi + xo) / 2; nodes = [];
+    const top = compact ? 12 : 26, bot = compact ? 8 : 14, xi = compact ? 14 : Math.max(124, Math.min(150, W * 0.27)), xo = W - (compact ? 74 : Math.min(128, W * 0.25)), xh = (xi + xo) / 2; nodes = [];
     // Um respiro separa os três grupos de sensores.
     const gap = compact ? 5 : 11, ih = (H - top - bot - gap * 2) / (N_IN - 1);
     for (let i = 0; i < N_IN; i++) nodes.push({ t: 'i', k: i, x: xi, y: top + i * ih + (i > 6 ? gap : 0) + (i > 11 ? gap : 0) });

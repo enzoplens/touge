@@ -65,7 +65,9 @@ export function createStage(canvas) {
         if (!still) effects(a, dt);
       });
       flares.update(actors, camera); smoke.update(still ? 0 : dt); sparks.update(still ? 0 : dt);
-      place(actors[focus] ?? actors[0], dt, view);
+      const lead = actors[focus] ?? actors[0], mist = track.mist, s = lead?.car.loc.s ?? 0, thick = mist ? Math.max(0, Math.min(1, (s - mist[0]) / 80, (mist[1] - s) / 80)) : 0;
+      night.uFogDensity.value = 0.0052 + thick * 0.0085;
+      place(lead, dt, view);
       renderer.render(scene, camera);
     },
     // Baixa a resolução se o computador não acompanha; sobe de novo se sobrar.

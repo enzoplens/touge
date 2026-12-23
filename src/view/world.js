@@ -72,6 +72,13 @@ export function buildWorld(parent, track) {
     const head = at(i, side * (track.wall - 1.5), 6.1);
     lamps.push({ i, side, x: head[0], y: head[1], z: head[2], power: 0.8 + hash2(i, 9) * 0.4 });
   }
+  // Máquinas de bebida: o ponto de luz mais comum de uma serra japonesa à noite.
+  const machines = [];
+  for (let i = track.startS + 26; i < track.n - 40; i += 1) {
+    if (Math.abs(track.kappa[i]) > 0.002 || (machines.length && i - machines.at(-1).i < 420)) continue;
+    const side = hash2(i, 5) < 0.5 ? -1 : 1, o = at(i, side * (track.wall + 1.15), 0); machines.push({ i, side, o });
+    const front = at(i, side * (track.wall - 0.4), 2.1); lamps.push({ i, side, x: front[0], y: front[1], z: front[2], power: 0.24, hidden: true });
+  }
   const lightAt = (x, y, z) => {
     let e = 0;
     for (const l of lamps) {
@@ -130,15 +137,30 @@ export function buildWorld(parent, track) {
     const face = (u, v) => [o[0] + s[0] * -out * 0.05 + f[0] * u, o[1] + v, o[2] + s[1] * -out * 0.05 + f[1] * u];
     for (const up of [1, -1]) built.quad(face(-0.26, up * 0.32), face(-0.02, up * 0.32), face(0.26, 0), face(0.02, 0), [0.45, 0.4, 0.62], 1.1);
   }
+  // Portal torii na largada.
+  { const i = track.startS + 20, f = [track.tx[i], track.tz[i]], s = [-track.tz[i], track.tx[i]], red = [0.42, 0.035, 0.085], W = track.wall + 0.75;
+    for (const k of [-1, 1]) { built.box(at(i, k * W, 3.1), f, s, 0.24, 3.4, 0.24, red); built.box(at(i, k * W, 0.25), f, s, 0.34, 0.45, 0.34, [0.03, 0.03, 0.04]); }
+    built.box(at(i, 0, 5.25), f, s, 0.13, 0.2, W + 0.75, red); built.box(at(i, 0, 5.85), f, s, 0.08, 0.42, 0.22, [0.3, 0.3, 0.36], 0.6);
+    for (let q = -6; q < 6; q++) { const h = (u) => 6.55 + Math.pow(Math.abs(u) / 6, 2.4) * 0.55, a = q / 6 * (W + 1.5), b = (q + 1) / 6 * (W + 1.5), p = (d, u, x) => { const v = at(i, d, h(u) + x); return v; }, off = (v, k) => [v[0] + f[0] * k, v[1], v[2] + f[1] * k]; for (const k of [-0.26, 0.26]) built.quad(off(p(a, q, -0.22), k), off(p(b, q + 1, -0.22), k), off(p(b, q + 1, 0.22), k), off(p(a, q, 0.22), k), red); built.quad(off(p(a, q, 0.22), -0.32), off(p(b, q + 1, 0.22), -0.32), off(p(b, q + 1, 0.22), 0.32), off(p(a, q, 0.22), 0.32), [0.03, 0.03, 0.05]); built.quad(off(p(a, q, -0.22), -0.26), off(p(b, q + 1, -0.22), -0.26), off(p(b, q + 1, -0.22), 0.26), off(p(a, q, -0.22), 0.26), red); }
+  }
+  for (const q of machines) built.box([q.o[0], q.o[1] + 0.85, q.o[2]], [track.tx[q.i], track.tz[q.i]], [-track.tz[q.i], track.tx[q.i]], 0.55, 1.05, 0.38, [0.30, 0.30, 0.38]);
   // Postes.
   for (const l of lamps) {
+    if (l.hidden) continue;
     const i = l.i, f = [track.tx[i], track.tz[i]], s = [-track.tz[i], track.tx[i]], w = l.side * (track.wall + 0.35);
     built.box(at(i, w, 3.0), f, s, 0.07, 3.3, 0.07, [0.16, 0.17, 0.2]);
     built.box(at(i, (w + l.side * (track.wall - 1.5)) / 2, 6.25), f, s, 0.04, 0.04, 0.95, [0.16, 0.17, 0.2]);
   }
   scene.add(new THREE.Mesh(built.geometry(), nightMaterial()));
   const heads = new Mesher();
-  for (const l of lamps) heads.box([l.x, l.y, l.z], [track.tx[l.i], track.tz[l.i]], [-track.tz[l.i], track.tx[l.i]], 0.13, 0.05, 0.34, LAMP);
+  for (const q of machines) {
+    // Vitrine: três prateleiras de latas coloridas, viradas para a pista.
+    const f = [track.tx[q.i], track.tz[q.i]], s = [-track.tz[q.i] * -q.side, track.tx[q.i] * -q.side], P = (u, v, k = 0.395) => [q.o[0] + f[0] * u + s[0] * k, q.o[1] + v, q.o[2] + f[1] * u + s[1] * k];
+    heads.quad(P(-0.48, 0.78), P(0.48, 0.78), P(0.48, 1.78), P(-0.48, 1.78), [0.10, 0.17, 0.20]);
+    const cans = [[0.5, 0.9, 1], [0.6, 0.35, 1], [1, 0.2, 0.45], [0.8, 0.85, 1], [0.3, 0.8, 0.7]];
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 7; c++) { const u = -0.41 + c * 0.125, v = 0.84 + r * 0.31; heads.quad(P(u, v, 0.405), P(u + 0.075, v, 0.405), P(u + 0.075, v + 0.19, 0.405), P(u, v + 0.19, 0.405), cans[Math.floor(hash2(c + r * 7, q.i) * 5)].map((x) => x * 0.55)); }
+  }
+  for (const l of lamps) if (!l.hidden) heads.box([l.x, l.y, l.z], [track.tx[l.i], track.tz[l.i]], [-track.tz[l.i], track.tx[l.i]], 0.13, 0.05, 0.34, LAMP);
   heads.g = heads.g.map(() => 5);
   scene.add(new THREE.Mesh(heads.geometry(), nightMaterial('EMIT')));
 
@@ -183,7 +205,7 @@ export function buildWorld(parent, track) {
   scene.add(forest);
 
   scene.add(buildSky(), buildCity(rand, track.x[track.n - 1], track.y[track.n - 1], (az + bz) / 2));
-  const halos = buildHalos(lamps);
+  const halos = buildHalos(lamps.filter((l) => !l.hidden));
   scene.add(halos);
   const dispose = () => { parent.remove(scene); scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); o.dispose?.(); }); };
   return { lamps, lightAt, LAMP, ground, dispose };
