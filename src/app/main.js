@@ -230,7 +230,7 @@ function raceResult() {
 // As IAs correm sozinhas. No servidor de desenvolvimento entra também a rede que está treinando agora.
 async function liveNet() {
   if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return null;
-  for (const n of ['longa']) try { const q = await fetch(`train/runs/${n}/run.json`); if (q.ok) { const { best } = await q.json(); if (best?.w) return { weights: unpack(best.w), time: best.time }; } } catch { /* sem treino em andamento */ }
+  for (const n of ['longa-2']) try { const q = await fetch(`train/runs/${n}/run.json`); if (q.ok) { const { best } = await q.json(); if (best?.w) return { weights: unpack(best.w), time: best.time }; } } catch { /* sem treino em andamento */ }
   return null;
 }
 async function enterWatch() {
