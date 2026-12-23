@@ -14,7 +14,7 @@ Não há instalação nem etapa de compilação. É um site estático: basta ser
 ## O que tem no jogo
 
 - **Por dentro do cérebro.** A rede dirigindo ao vivo: sensores desenhados no asfalto, ativação de cada neurônio, conexões por onde passa mais sinal e a lista do que pesou em cada comando. Dá para pausar, voltar no tempo e continuar dali. Desligar uma peça mostra na pista o caminho com e sem ela, e simula a volta inteira na hora.
-- **Correr contra ela.** Os níveis são gerações diferentes do mesmo treino. Ninguém ganha motor ou aderência extra.
+- **Correr contra ela.** Quatro níveis são gerações diferentes do mesmo treino, e a Lenda da Serra treinou só para baixar o tempo. Ninguém ganha motor ou aderência extra.
 - **Da batida ao drift.** Várias gerações largando juntas, com a curva de treino e os 356 pesos.
 - **Treinar a minha.** A mesma evolução, rodando no navegador em segundo plano. A rede treinada vira rival na corrida.
 - **Contra o relógio.** O fantasma guarda os comandos da melhor volta e passa de novo pela física.
@@ -52,6 +52,10 @@ Treino, escolha e prova usam estradas diferentes:
 <!-- resultados -->
 
 O piloto de regras lê o mapa inteiro, metro a metro, e calcula a velocidade de cada curva. As outras linhas treinaram com o mesmo código. A busca aleatória gasta o mesmo número de corridas, mas sorteia redes sem aprender com as anteriores.
+
+### A Lenda da Serra
+
+A rival mais rápida é um caso à parte e não entra na tabela. Ela parte da rede final, perde o prêmio por deriva e treina na própria serra, com a nota virando tempo de volta. Depois, dez famílias nascidas dela disputam um torneio: a cada rodada as quatro piores saem e entram três descendentes das melhores e uma média das três primeiras. O carro é igual ao do jogador; a vantagem é ter decorado a pista. O tempo dela não mede generalização, e nada garante que seja a volta ideal.
 
 ### Explicações
 
