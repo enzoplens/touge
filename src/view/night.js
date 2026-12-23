@@ -46,7 +46,7 @@ uniform vec3 uHeadPos[2]; uniform vec3 uHeadDir[2]; uniform float uHeadOn[2];
 uniform vec3 uTailPos[2]; uniform float uTailOn[2];
 uniform vec3 uFog; uniform float uFogDensity;
 #ifdef CAR
-uniform vec3 uCarGlow; uniform vec3 uLampPos; uniform vec3 uLampCol; uniform float uSelf; uniform float uFade; uniform vec3 uLivery; varying vec3 vObj; varying vec3 vObjN;
+uniform vec3 uCarGlow; uniform vec3 uLampPos; uniform vec3 uLampCol; uniform float uSelf; uniform float uFade; uniform vec3 uLivery; uniform float uStyle; varying vec3 vObj; varying vec3 vObjN;
 #endif
 varying vec3 vPos; varying vec3 vN; varying vec3 vCol; varying vec3 vGlow; varying float vRetro; varying vec2 vUv;
 
@@ -93,6 +93,15 @@ void main() {
   #endif
 
   #ifdef CAR
+  float core = 0.0;
+  if (uStyle > 3.5 && vUv.x > 0.75 && vUv.x < 1.01 && vObj.x > 1.44) {
+    float back = 2.0 - vObj.x, lo = 0.565 + back * 0.47, hi = 0.735 + back * 0.40, inner = 0.41 + back * 0.55, e = fwidth(vObj.y) + 0.004, az2 = abs(vObj.z);
+    float lens = smoothstep(lo - e, lo, vObj.y) * smoothstep(hi + e, hi, vObj.y) * smoothstep(inner - e, inner, az2) * smoothstep(1.46, 1.47, vObj.x);
+    albedo = mix(albedo, vec3(0.045, 0.05, 0.065), lens);
+    float mx = az2 - 0.60, my = vObj.y - 0.655 - back * 0.44; core = lens * smoothstep(0.062, 0.050, length(vec2(mx, my))) * step(back, 0.16);
+    core += lens * smoothstep(0.012, 0.006, abs(vObj.y - lo - 0.022)) * 0.55;
+    gloss = lens;
+  }
   // Pintura (uv.x = 1): flocos metálicos, faixas e linhas de porta, desenhados no espaço do carro.
   if (abs(vUv.x - 1.0) < 0.01) {
     float ac = fwidth(vObj.x) + 0.004, sideways = step(0.55, abs(vObjN.z)), upward = 1.0 - sideways;
@@ -103,6 +112,18 @@ void main() {
     cut = max(cut, smoothstep(-0.44 - ac, -0.44, u) * smoothstep(-0.34 + ac, -0.34, u));
     // Capô, teto e tampa: uma faixa larga e outra fina, deslocadas para um lado.
     float az = fwidth(vObj.z) + 0.004, top = smoothstep(0.10 - az, 0.10, vObj.z) * smoothstep(0.34 + az, 0.34, vObj.z) + smoothstep(0.39 - az, 0.39, vObj.z) * smoothstep(0.42 + az, 0.42, vObj.z);
+    if (uStyle > 0.5) {
+      float ay = fwidth(vObj.y) + 0.004; cut = top = 0.0;
+      if (uStyle < 1.5) { // faixa reta na lateral e capô liso
+        cut = smoothstep(0.60 - ay, 0.60, vObj.y) * smoothstep(0.68 + ay, 0.68, vObj.y) + smoothstep(0.715 - ay, 0.715, vObj.y) * smoothstep(0.73 + ay, 0.73, vObj.y);
+      } else if (uStyle < 2.5) { // duas listras centrais, da frente até a tampa
+        top = smoothstep(0.07 - az, 0.07, abs(vObj.z)) * smoothstep(0.25 + az, 0.25, abs(vObj.z));
+        cut = smoothstep(0.0, ac, vObj.x + 1.95 - (vObj.y - 0.5) * 0.9) * smoothstep(ac, 0.0, vObj.x + 1.80 - (vObj.y - 0.5) * 0.9) + smoothstep(0.0, ac, vObj.x + 1.72 - (vObj.y - 0.5) * 0.9) * smoothstep(ac, 0.0, vObj.x + 1.66 - (vObj.y - 0.5) * 0.9);
+      } else if (uStyle < 3.5) { // cunha que nasce no bico e abre para trás
+        float w = 0.05 + (2.05 - vObj.x) * 0.075; top = smoothstep(w + az, w, abs(vObj.z)) * step(0.2, vObj.x + 0.9);
+        cut = smoothstep(ay, 0.0, abs(vObj.y - (0.60 + (0.6 - vObj.x) * 0.055)) - 0.018 - max(0.0, 0.6 - vObj.x) * 0.030);
+      }
+    }
     float mark = clamp(cut * sideways + top * upward, 0.0, 1.0);
     vec3 ink = mix(uLivery, uLivery.brg, smoothstep(-1.7, 1.6, vObj.x) * 0.35) * 0.62;
     albedo = mix(albedo, ink, mark * 0.92);
@@ -171,6 +192,7 @@ void main() {
   vec3 toLamp = normalize(uLampPos - vPos);
   c += uLampCol * shine * (pow(max(dot(R, toLamp), 0.0), 60.0) * 2.4 + pow(max(dot(R, toLamp), 0.0), 8.0) * 0.12);
   c += vCol * vUv.y; // partes que emitem luz
+  c += vec3(1.0, 0.97, 0.9) * core * 3.0 + vec3(0.10, 0.12, 0.16) * gloss * fres * 2.0;
   #endif
   #ifdef EMIT
   c += vCol * vGlow;
@@ -205,7 +227,7 @@ export class Mesher {
     return this.p.length / 3 - 1;
   }
   quad(a, b, c, d, col, r = 0, u = 0, v = 0) {
-    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e2 = [d[0] - a[0], d[1] - a[1], d[2] - a[2]];
+    const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], far = d[0] === a[0] && d[1] === a[1] && d[2] === a[2] ? c : d, e2 = [far[0] - a[0], far[1] - a[1], far[2] - a[2]];
     let n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
     const l = Math.hypot(...n) || 1; n = n.map((q) => q / l);
     const k = [a, b, c, d].map((q) => this.vertex(q, n, col, r, u, v));

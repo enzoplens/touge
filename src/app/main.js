@@ -6,6 +6,7 @@ import { OUTPUTS, N_HID, createState, forward } from '../ai/net.js';
 import { neuralDriver, ruleDriver, HOLD } from '../ai/driver.js';
 import { profileNet, newMask, foresee, copyCar, lapWith, recordLap, response } from '../ai/explain.js';
 import { createStage, PAINT, paintOf } from '../view/stage.js';
+import { SHAPES, COLORS, dress } from '../view/cars.js';
 import { createDash } from '../view/dash.js';
 import { createInput } from '../view/input.js';
 import { createAudio } from '../view/audio.js';
@@ -40,7 +41,7 @@ function runner(name, drive, { paint, weights = null, d = 0, color = [1, 1, 1], 
   const car = createCar(); placeCar(car, S.track, S.track.startS, d);
   return { name, drive, paint, weights, d, color, lights, car, ctl: { steer: 0, throttle: 0, brake: 0, handbrake: 0 }, times: new Float64Array(S.track.n + 1), mark: S.track.startS, finish: 0, crash: 0 };
 }
-function setRunners(list) { S.runners = list; stage.setActors(list); relaunch(); }
+function setRunners(list) { S.runners = list; stage.wipe(); stage.setActors(list); relaunch(); }
 function relaunch() {
   for (const r of S.runners) { placeCar(r.car, S.track, S.track.startS, r.d); r.times.fill(0); r.mark = Math.floor(r.car.loc.s); r.finish = 0; r.crash = 0; r.over = false; r.slide = null; r.drive.restart?.(); }
   Object.assign(S, { clock: 0, acc: 0, gaps: [], tape: [], hist: [], cursor: 0 }); stage.cut();
@@ -89,8 +90,8 @@ function finished(r) {
 function enter(mode, opts = {}) {
   if (S.mode === 'lab' && mode !== 'lab') lab.stop();
   S.mode = mode; document.body.dataset.mode = mode; $('#setup').hidden = $('#result').hidden = true; $('#how').hidden = mode !== 'how'; $('#count').textContent = ''; $('#labels').innerHTML = '';
-  document.body.classList.remove('showbrain', 'picking'); S.paused = false; S.speed = 1; S.phase = 'run'; S.focus = 0; S.mask = null; $('#gap').textContent = $('#place').textContent = ''; $('#tour').hidden = true; stop = -1; $$('.lit').forEach((e) => e.classList.remove('lit'));
-  ({ menu: enterMenu, brain: enterBrain, race: raceSetup, evolution: enterEvolution, lab: enterLab, trial: enterTrial, how: enterHow, watch: enterWatch })[mode](opts);
+  document.body.classList.remove('showbrain', 'picking'); S.paused = false; S.speed = 1; S.phase = 'run'; S.focus = 0; S.mask = null; $('#gap').textContent = $('#place').textContent = ''; $('#tour').hidden = $('#garage').hidden = true; stop = -1; $$('.lit').forEach((e) => e.classList.remove('lit'));
+  ({ menu: enterMenu, brain: enterBrain, race: raceSetup, evolution: enterEvolution, lab: enterLab, trial: enterTrial, how: enterHow, watch: enterWatch, garage: enterGarage })[mode](opts);
   stage.cut();
 }
 const aiRunner = (weights, o = {}) => runner(o.name ?? 'IA', neuralDriver(weights), { paint: PAINT.rival, weights, ...o });
@@ -194,25 +195,42 @@ async function tour(k) {
 }
 $('#b-tour').addEventListener('click', () => tour(0)); $('#tour [data-next]').addEventListener('click', () => { if (stop < STOPS.length - 1) tour(stop + 1); else { tour(-1); pause(false); } }); $('#tour [data-end]').addEventListener('click', () => tour(-1));
 
+// Garagem ---------------------------------------------------------------------------------------
+// Cada nível corre com um carro; por baixo a física é a mesma para todos.
+const RIDES = ['hako', 'tanuki', 'kumo', 'hayate'];
+const garage = () => { const g = store.read('touge.carro') ?? {}; return { shape: SHAPES[g.shape] ? g.shape : 'kumo', color: COLORS.some((c) => c.id === g.color) ? g.color : 'perola' }; };
+const myCar = () => { const g = garage(); return dress(g.shape, g.color); };
+function enterGarage({ back = 'menu' } = {}) {
+  useTrack(serra); S.view = 'garage'; const e = $('#garage'); e.hidden = false;
+  const stop = { steer: 0, throttle: 0, brake: 0, handbrake: 1 }, show = () => { setRunners([runner('você', () => stop, { paint: myCar() })]); };
+  const draw = () => {
+    const g = garage(); e.innerHTML = `<h2>Garagem</h2><p>Todos andam igual: muda só o visual, então nenhum recorde fica injusto.</p><div class="models">${Object.entries(SHAPES).map(([id, s]) => `<button type="button" data-shape="${id}" aria-pressed="${id === g.shape}"><b>${s.name}</b><span>${s.text}</span></button>`).join('')}</div><div class="paints" role="group" aria-label="Cor">${COLORS.map((c) => `<button type="button" data-color="${c.id}" aria-pressed="${c.id === g.color}" aria-label="${c.name}" title="${c.name}" style="background:linear-gradient(115deg, ${c.css[0]} 58%, ${c.css[1]} 58%)"></button>`).join('')}</div><div class="row"><button type="button" class="main" data-ok>Usar este</button></div>`;
+    e.querySelectorAll('[data-shape],[data-color]').forEach((b) => b.addEventListener('click', () => { const n = { ...garage(), ...(b.dataset.shape ? { shape: b.dataset.shape } : { color: b.dataset.color }) }; store.write('touge.carro', n); const sel = b.dataset.shape ? `[data-shape=${n.shape}]` : `[data-color=${n.color}]`; draw(); show(); e.querySelector(sel).focus(); }));
+    e.querySelector('[data-ok]').addEventListener('click', () => enter(back));
+  };
+  draw(); show();
+}
+{ let x = null; const c = $('#scene'); c.addEventListener('pointerdown', (e) => { if (S.mode === 'garage') { x = e.clientX; c.setPointerCapture(e.pointerId); } }); c.addEventListener('pointermove', (e) => { if (x !== null) { stage.turn += (e.clientX - x) * 0.009; x = e.clientX; } }); for (const t of ['pointerup', 'pointercancel']) c.addEventListener(t, () => { x = null; }); }
+
 // Corrida ---------------------------------------------------------------------------------------
 let raceRoad = 'serra', rivalKey = null;
-function rivals() { const own = custom(), list = T.levels.map((l) => ({ key: 'g' + l.gen, name: l.name, note: `Geração ${l.gen}. ${l.note}`, time: l.time, weights: T.at(l.gen).weights, gen: l.gen })); if (T.champion && raceRoad === 'serra') list.push({ key: 'lenda', name: 'Lenda da Serra', note: 'A volta mais rápida que a IA já conseguiu. Treinou só velocidade, nesta serra, até conhecer cada curva.', time: T.champion.time, weights: T.champion.weights }); if (own) list.push({ key: 'minha', name: 'A minha IA', note: `Geração ${myBrain().gen} do seu laboratório`, weights: own.weights }); return list; }
+function rivals() { const own = custom(), list = T.levels.map((l, i) => ({ key: 'g' + l.gen, name: l.name, note: `Geração ${l.gen}. ${l.note}`, time: l.time, weights: T.at(l.gen).weights, gen: l.gen, shape: RIDES[i] })); if (T.champion && raceRoad === 'serra') list.push({ key: 'lenda', name: 'Lenda da Serra', note: 'A volta mais rápida que a IA já conseguiu. Treinou só velocidade, nesta serra, até conhecer cada curva.', time: T.champion.time, weights: T.champion.weights }); if (own) list.push({ key: 'minha', name: 'A minha IA', note: `Geração ${myBrain().gen} do seu laboratório`, weights: own.weights }); return list; }
 function raceSetup({ rival, go } = {}) {
   const list = rivals(); rivalKey = rival ?? rivalKey ?? list[1].key; if (!list.some((q) => q.key === rivalKey)) rivalKey = list[1].key;
   if (go) return raceStart();
   // Com a estrada trocada, a Lenda sai da lista: ela só decorou a serra.
-  useTrack(road(raceRoad)); S.view = 'cinema'; setRunners([aiRunner(list.find((q) => q.key === rivalKey).weights)]);
+  useTrack(road(raceRoad)); S.view = 'cinema'; { const r = list.find((q) => q.key === rivalKey); setRunners([aiRunner(r.weights, { paint: rivalKey === 'lenda' ? PAINT.legend : { ...PAINT.rival, shape: r.shape ?? 'kumo' } })]); }
   const e = $('#setup'); e.hidden = false; document.body.classList.add('picking');
   e.innerHTML = `<h2>Escolha a rival</h2><p>As quatro primeiras são a mesma rede em momentos diferentes do treino. A Lenda treinou mais, só para baixar o tempo. O carro, o motor e a aderência são iguais aos seus; ninguém ganha tempo escondido.</p><div class="rivals">${list.map((q) => `<button type="button" data-rival="${q.key}" aria-pressed="${q.key === rivalKey}"><b>${q.name}</b><span>${q.note}${(store.read('touge.vitorias') ?? {})[q.key] ? ' Você já ganhou dela.' : ''}</span><em>${q.time ? clock(q.time) : ''}</em></button>`).join('')}</div>
-  <div class="row"><label>Estrada <select id="r-road"><option value="serra">Serra</option>${[3, 8, 21, 34, 55].map((n) => `<option value="${n}">Sorteada ${n}</option>`).join('')}<option value="nova">Sortear outra</option></select></label></div><div class="row"><button type="button" class="main" data-start>Correr</button><button type="button" data-back>Voltar</button></div>`;
+  <div class="row"><label>Estrada <select id="r-road"><option value="serra">Serra</option>${[3, 8, 21, 34, 55].map((n) => `<option value="${n}">Sorteada ${n}</option>`).join('')}<option value="nova">Sortear outra</option></select></label></div><div class="row"><button type="button" class="main" data-start>Correr</button><button type="button" data-car>Trocar meu carro</button><button type="button" data-back>Voltar</button></div>`;
   const sel = e.querySelector('#r-road'); if (![...sel.options].some((o) => o.value === String(raceRoad))) sel.add(new Option(`Sorteada ${raceRoad}`, raceRoad)); sel.value = raceRoad;
   sel.addEventListener('change', () => { raceRoad = sel.value === 'nova' ? 100 + Math.floor(Math.random() * 9000) : sel.value; raceSetup(); });
-  e.querySelectorAll('[data-rival]').forEach((b) => b.addEventListener('click', () => { rivalKey = b.dataset.rival; e.querySelectorAll('[data-rival]').forEach((q) => q.setAttribute('aria-pressed', q === b)); }));
-  e.querySelector('[data-start]').addEventListener('click', raceStart); e.querySelector('[data-back]').addEventListener('click', () => enter('menu'));
+  e.querySelectorAll('[data-rival]').forEach((b) => b.addEventListener('click', () => { rivalKey = b.dataset.rival; const r = rivals().find((q) => q.key === rivalKey); setRunners([aiRunner(r.weights, { paint: rivalKey === 'lenda' ? PAINT.legend : { ...PAINT.rival, shape: r.shape ?? 'kumo' } })]); e.querySelectorAll('[data-rival]').forEach((q) => q.setAttribute('aria-pressed', q === b)); }));
+  e.querySelector('[data-start]').addEventListener('click', raceStart); e.querySelector('[data-car]').addEventListener('click', () => enter('garage', { back: 'race' })); e.querySelector('[data-back]').addEventListener('click', () => enter('menu'));
 }
 function raceStart() {
   $('#setup').hidden = $('#result').hidden = true; document.body.classList.remove('picking'); useTrack(road(raceRoad)); S.view = 'chase'; S.focus = 0; const r = rivals().find((q) => q.key === rivalKey);
-  const you = runner('você', human, { paint: PAINT.player, d: 1.9, color: [0.78, 0.7, 1] }), her = aiRunner(r.weights, { name: r.name, d: -1.9, ...(r.key === 'lenda' ? { paint: PAINT.legend, color: [1, 0.3, 0.55] } : { color: [0.56, 0.96, 0.9] }) }); you.player = true; S.rival = r;
+  const you = runner('você', human, { paint: myCar(), d: 1.9, color: [0.78, 0.7, 1] }), her = aiRunner(r.weights, { name: r.name, d: -1.9, ...(r.key === 'lenda' ? { paint: PAINT.legend, color: [1, 0.3, 0.55] } : { paint: { ...PAINT.rival, shape: r.shape ?? 'kumo' }, color: [0.56, 0.96, 0.9] }) }); you.player = true; S.rival = r;
   setRunners([you, her]); mini.setNet(r.weights, profile(r.weights)); $('#mini figcaption').textContent = ''; S.phase = 'count'; S.wait = 3.4;
 }
 function gapNow() { const [a, b] = S.runners, m = Math.min(a.mark, b.mark); return m > S.track.startS + 2 ? b.times[m] - a.times[m] : 0; }
@@ -234,7 +252,7 @@ async function liveNet() {
   return null;
 }
 async function enterWatch() {
-  useTrack(serra); S.view = 'drone'; S.rest = null; const list = T.levels.slice(1).map((l, i) => aiRunner(T.at(l.gen).weights, { name: l.name, paint: paintOf(genColor(0.25 + i * 0.35)), color: genColor(0.25 + i * 0.35), d: i % 2 ? 2 : -2 }));
+  useTrack(serra); S.view = 'drone'; S.rest = null; const list = T.levels.slice(1).map((l, i) => aiRunner(T.at(l.gen).weights, { name: l.name, paint: paintOf(genColor(0.25 + i * 0.35), RIDES[i + 1]), color: genColor(0.25 + i * 0.35), d: i % 2 ? 2 : -2 }));
   if (T.champion) list.unshift(aiRunner(T.champion.weights, { name: 'Lenda da Serra', paint: PAINT.legend, color: [1, 0.3, 0.55] }));
   setRunners(list); watchList(); const live = await liveNet(); if (!live || S.mode !== 'watch') return;
   list.splice(1, 0, aiRunner(live.weights, { name: 'Desafiante (treinando)', paint: paintOf([0.9, 0.95, 1]), color: [0.95, 0.97, 1] })); setRunners(list); watchList();
@@ -248,9 +266,9 @@ $('#watch').addEventListener('click', (e) => { const b = e.target.closest('butto
 // Relógio ---------------------------------------------------------------------------------------
 const GHOST = 'touge.volta.3'; let withAi = true;
 function enterTrial() {
-  useTrack(serra); S.view = 'chase'; const best = store.read(GHOST), list = [runner('você', human, { paint: PAINT.player, color: [0.78, 0.7, 1] })]; list[0].player = true;
+  useTrack(serra); S.view = 'chase'; const best = store.read(GHOST), list = [runner('você', human, { paint: myCar(), color: [0.78, 0.7, 1] })]; list[0].player = true;
   if (withAi) { const r = aiRunner((T.champion ?? T.final).weights, { name: T.champion ? 'Lenda da Serra' : 'IA final', paint: PAINT.legend, color: [1, 0.3, 0.55] }); r.ghost = true; list.push(r); }
-  if (best) { const g = runner('sua melhor', tapeDriver(best.tape), { paint: paintOf([0.62, 0.36, 1]), color: [0.62, 0.36, 1] }); g.ghost = true; list.push(g); }
+  if (best) { const g = runner('sua melhor', tapeDriver(best.tape), { paint: paintOf([0.62, 0.36, 1], garage().shape), color: [0.62, 0.36, 1] }); g.ghost = true; list.push(g); }
   mini.setNet(T.final.weights, profile(T.final.weights)); agree.sum = agree.n = 0; setRunners(list); S.phase = 'ready'; $('#place').textContent = 'Acelere para largar';
 }
 function trialResult() {
@@ -313,12 +331,12 @@ function frame(now) {
   if (!S.paused) { S.acc = (S.acc ?? 0) + dt * S.speed; while (S.acc >= DT) { tick(); S.acc -= DT; } }
   if (S.mode === 'watch' && S.rest && S.clock > S.rest) { S.rest = null; relaunch(); }
   const lead = S.runners[S.focus] ?? S.runners[0];
-  if (S.mode === 'watch' && S.runners.some((r) => r.over)) { for (const r of S.runners) if (r.over) { r.over = false; placeCar(r.car, S.track, S.track.length - 20, r.d, 0); stage.keep(r); S.rest ??= S.clock + 16; } } else if (S.mode !== 'race' && S.mode !== 'trial' && lead && (lead.over || (S.clock > 6 && speedOf(lead.car) < 0.3 && S.mode !== 'evolution' && S.mode !== 'watch' && lead.idle++ > 240))) { lead.over = false; lead.idle = 0; relaunch(); }
+  if (S.mode === 'watch' && S.runners.some((r) => r.over)) { for (const r of S.runners) if (r.over) { r.over = false; placeCar(r.car, S.track, S.track.length - 20, r.d, 0); stage.keep(r); S.rest ??= S.clock + 16; } } else if (S.mode !== 'race' && S.mode !== 'trial' && lead && (lead.over || (S.clock > 6 && speedOf(lead.car) < 0.3 && !['evolution', 'watch', 'garage'].includes(S.mode) && lead.idle++ > 240))) { lead.over = false; lead.idle = 0; relaunch(); }
   for (const r of S.runners) { r.idle ??= 0; if (speedOf(r.car) > 0.5) r.idle = 0; if (r.over) { r.over = false; if (S.mode === 'race' || S.mode === 'trial') { placeCar(r.car, S.track, S.track.length - 20, r.d, 0); stage.keep(r); } } }
   let shown = null, saved = null; if (S.mode === 'brain' && S.paused && S.hist[S.cursor]) { shown = S.hist[S.cursor]; saved = S.runners[0].car; S.runners[0].car = shown.car; stage.keep(S.runners[0]); }
   overlay(now); fade(); stage.render(S.paused ? 1 : S.acc / DT, S.paused ? dt : dt * S.speed, { focus: S.focus, view: (S.mode === 'race' || S.mode === 'trial' || S.mode === 'watch') && lead.finish ? 'finish' : S.view, still: S.paused });
   hud(now); if (saved) S.runners[0].car = saved;
-  audio.update(lead.car, lead.ctl.throttle ?? 0, speedOf(lead.car), S.paused || S.mode === 'menu' || S.mode === 'how' || !$('#setup').hidden, rivalSound());
+  audio.update(lead.car, lead.ctl.throttle ?? 0, speedOf(lead.car), S.paused || S.mode === 'menu' || S.mode === 'how' || S.mode === 'garage' || !$('#setup').hidden, rivalSound());
   if (++frames && now - fpsAt > 1000) { window.__fps = frames * 1000 / (now - fpsAt); if (now > 6000) stage.tuneQuality(window.__fps); frames = 0; fpsAt = now; }
 }
 function rivalSound() { if (S.mode !== 'race' || !S.runners[1]) return null; const a = S.runners[0].car, b = S.runners[1], dx = b.car.x - a.x, dz = b.car.z - a.z, d = Math.hypot(dx, dz) || 1; return { car: b.car, ctl: b.ctl, distance: d, side: (-Math.sin(a.yaw) * dx + Math.cos(a.yaw) * dz) / d }; }
@@ -348,7 +366,7 @@ function hud(now) {
   if (S.mode === 'evolution' || S.mode === 'lab' || S.mode === 'watch') $$('#labels span').forEach((e, i) => { const c = S.runners[i].view, [x, y, z] = stage.project(c.x, c.y + 1.75, c.z); e.style.display = z < 1 ? '' : 'none'; e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`; });
   if (now - uiAt < 110) return; uiAt = now;
   { const d = playing && a.slide, e = $('#slide'); e.textContent = d ? (d.now > 8 ? `${num(d.now, 0)} m de lado, ${num(Math.abs(a.car.beta) * 57.3, 0)}°` : d.note > 0 ? `Deriva de ${num(d.last, 0)} m` : '') : ''; e.classList.toggle('kept', !!d && d.now <= 8); }
-  if (S.mode !== 'menu' && S.mode !== 'how') minimap($('#map'), S.track, S.runners.filter((r) => r.name).map((r, i) => ({ x: r.car.x, z: r.car.z, color: css(r.color), r: i === S.focus ? 6 : 4.5 })).reverse());
+  if (S.mode !== 'menu' && S.mode !== 'how' && S.mode !== 'garage') minimap($('#map'), S.track, S.runners.filter((r) => r.name).map((r, i) => ({ x: r.car.x, z: r.car.z, color: css(r.color), r: i === S.focus ? 6 : 4.5 })).reverse());
   if (S.track.places && S.phase === 'run' && S.mode !== 'lab') $('#place').textContent = S.track.places.reduce((p, q) => (a.car.loc.s >= q[0] ? q : p))[1]; else if (S.phase === 'run') $('#place').textContent = S.track.title;
   if (S.mode === 'race' && S.phase === 'run' && S.runners.length > 1 && !a.finish) { const g = gapNow(), e = $('#gap'); e.textContent = Math.abs(g) < 0.02 ? '' : `${num(Math.abs(g), 2)} s ${g > 0 ? 'na frente' : 'atrás'}`; e.className = g > 0 ? 'ahead' : 'behind'; S.gaps.push([Math.max(0, a.car.loc.s - S.track.startS), g]); }
   if (S.mode === 'trial' && S.phase === 'run' && S.runners.length > 1) { const g = S.runners.at(-1), m = Math.min(a.mark, g.mark), q = g.times[m] - a.times[m], e = $('#gap'); if (m > 20) { e.textContent = `${signed(-q)} s da ${g.name}`; e.className = q > 0 ? 'ahead' : 'behind'; } }

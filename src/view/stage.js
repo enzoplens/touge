@@ -11,11 +11,11 @@ import { castRay, RAY_ANGLES, RAY_MAX, NOTE_AT } from '../ai/sensors.js';
 
 const FIELDS = ['x', 'y', 'z', 'yaw', 'delta', 'ax', 'ay', 'wf', 'wr', 'vx', 'vy'];
 export const PAINT = {
-  player: { paint: [0.62, 0.62, 0.74], lower: [0.030, 0.028, 0.045], stripe: [0.42, 0.12, 1.0], rim: [0.40, 0.30, 0.62] },
-  legend: { paint: [0.030, 0.018, 0.055], lower: [0.012, 0.010, 0.018], stripe: [1.0, 0.10, 0.42], rim: [0.55, 0.10, 0.24] },
-  rival: { paint: [0.055, 0.075, 0.090], lower: [0.016, 0.018, 0.022], stripe: [0.10, 0.75, 0.66] },
+    player: { paint: [0.62, 0.62, 0.74], lower: [0.030, 0.028, 0.045], stripe: [0.42, 0.12, 1.0], rim: [0.40, 0.30, 0.62] },
+  legend: { shape: 'raijin', paint: [0.030, 0.018, 0.055], lower: [0.012, 0.010, 0.018], stripe: [1.0, 0.10, 0.42], rim: [0.55, 0.10, 0.24] },
+  rival: { shape: 'hayate', paint: [0.055, 0.075, 0.090], lower: [0.016, 0.018, 0.022], stripe: [0.10, 0.75, 0.66] },
 };
-export const paintOf = (rgb) => ({ paint: rgb.map((c) => c * 0.62), lower: [0.02, 0.02, 0.03], stripe: rgb });
+export const paintOf = (rgb, shape = 'kumo') => ({ shape, paint: rgb.map((c) => c * 0.62), lower: [0.02, 0.02, 0.03], stripe: rgb });
 
 export function createStage(canvas) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -35,7 +35,7 @@ export function createStage(canvas) {
   new ResizeObserver(resize).observe(canvas);
 
   const api = {
-    renderer, scene, camera, overlay,
+    renderer, scene, camera, overlay, turn: 0.7,
     get world() { return world; },
     setTrack(t) { if (t === track) return; world?.dispose(); track = t; world = buildWorld(scene, t); skids.clear(); snap = true; },
     // Cada ator: { car, paint, lights }. O estado anterior fica guardado para interpolar.
@@ -117,6 +117,11 @@ export function createStage(canvas) {
       eye.set(q.x - cx * 13, q.y - slope * 13 + 11.5, q.z - cz * 13); look.set(q.x + cx * 12, q.y + slope * 12, q.z + cz * 12); fov = 54;
     } else if (view === 'top') {
       eye.set(q.x - cx * 2, q.y + 46, q.z - cz * 2); look.set(q.x + cx * 9, q.y, q.z + cz * 9); fov = 52;
+    } else if (view === 'garage') {
+      // Prato giratório: o carro parado e a câmera em volta, deslocada para sobrar espaço ao painel.
+      api.turn += dt * 0.32; const t = q.yaw + api.turn, r = tall ? 8.8 : 7.2, wide = camera.aspect > 1.25 ? 1 : 0, c = Math.cos(t), s = Math.sin(t);
+      eye.set(q.x + c * r, q.y + 1.75, q.z + s * r); look.set(q.x + s * -1.05 * wide, q.y + (wide ? 0.55 : -0.85), q.z + c * 1.05 * wide); fov = 40;
+      a.model.uniforms.uCarGlow.value.addScalar(0.55); a.model.uniforms.uLampPos.value.set(q.x + c * 5 - s * 4, q.y + 5, q.z + s * 5 + c * 4); a.model.uniforms.uLampCol.value.set(0.7, 0.8, 1.0);
     } else if (view === 'cinema') {
       orbit += dt * 0.07; const t = camYaw + Math.PI + Math.sin(orbit) * 1.25 + 0.5, r = 7.6;
       eye.set(q.x + Math.cos(t) * r, q.y + 1.7 + Math.sin(orbit * 0.7) * 0.5, q.z + Math.sin(t) * r); locate(track, eye.x, eye.z, loc.i, spot);
@@ -150,7 +155,7 @@ function createFlares(scene, max = 48) {
   p.frustumCulled = false; p.renderOrder = 7; scene.add(p); const v = new THREE.Vector3(), f = new THREE.Vector3(), e = new THREE.Vector3();
   return { update(actors, camera) {
     let n = 0;
-    for (const a of actors) for (const [x, y, z, back] of [[1.78, 0.79, 0.56, 0], [1.78, 0.79, -0.56, 0], [-2.1, 0.67, 0.45, 1], [-2.1, 0.67, -0.45, 1]]) {
+    for (const a of actors) for (const [x, y, z, back] of [[0, 1], [0, -1], [1, 1], [1, -1]].map(([b, k]) => { const q = b ? a.model.tailFlare : a.model.flare; return [q[0], q[1], q[2] * k, b]; })) {
       if (n >= max) break;
       v.set(x, y, z).applyQuaternion(a.model.group.quaternion).add(a.model.group.position); f.set(back ? -1 : 1, 0, 0).applyQuaternion(a.model.group.quaternion);
       e.copy(camera.position).sub(v).normalize(); const k = Math.max(0, f.dot(e)), on = back ? (a.braking ? 1.1 : 0.35) * k : k ** 3 * 1.6;

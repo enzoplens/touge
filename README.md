@@ -17,6 +17,8 @@ Não há instalação nem etapa de compilação. É um site estático: basta ser
 - **Correr contra ela.** Quatro níveis são gerações diferentes do mesmo treino, e a Lenda da Serra treinou só para baixar o tempo. Ninguém ganha motor ou aderência extra.
 - **Da batida ao drift.** Várias gerações largando juntas, com a curva de treino e os 356 pesos.
 - **Treinar a minha.** A mesma evolução, rodando no navegador em segundo plano. A rede treinada vira rival na corrida.
+- **Garagem.** Seis carros originais e oito pinturas. Muda só o visual: a física é a mesma, para a disputa ser justa.
+- **Assistir.** As redes disputam a serra sozinhas.
 - **Contra o relógio.** O fantasma guarda os comandos da melhor volta e passa de novo pela física.
 
 | Ação | Teclado | Controle | Toque |

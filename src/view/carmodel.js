@@ -1,31 +1,29 @@
-// Cupê original, desenhado em código: cunha baixa, faróis escamoteáveis e lanterna de fora a fora.
+// Monta em código o carro descrito em cars.js: carroceria, cabine, faróis, lanternas e rodas.
 // No material CAR, uv.x é o brilho da pintura e uv.y o quanto a peça emite luz própria.
 import * as THREE from '../../vendor/three/three.module.js';
 import { nightMaterial, Mesher } from './night.js';
+import { SHAPES } from './cars.js';
 
 export function buildCar(self, colors) {
-  const { paint, lower, stripe } = colors;
+  // Carro de rua (mono) sai numa cor só; os outros têm saia escura e friso.
+  const shape = SHAPES[colors.shape] ?? SHAPES.kumo, { sec } = shape, { paint } = colors, lower = shape.mono ? paint : colors.lower, stripe = shape.mono ? paint : colors.stripe;
   const uniforms = {
     uCarGlow: { value: new THREE.Vector3() }, uLampPos: { value: new THREE.Vector3(0, 50, 0) },
-    uLampCol: { value: new THREE.Vector3() }, uSelf: { value: self }, uFade: { value: 1 }, uLivery: { value: new THREE.Vector3(...stripe) },
+    uLampCol: { value: new THREE.Vector3() }, uSelf: { value: self }, uFade: { value: 1 }, uLivery: { value: new THREE.Vector3(...stripe) }, uStyle: { value: shape.style },
   };
   const material = nightMaterial('CAR', uniforms);
   const m = new Mesher();
   const F = [1, 0], S = [0, 1];
   const glass = [0.012, 0.014, 0.022], black = [0.018, 0.018, 0.022];
 
-  // Seções da carroceria, da frente para trás: x, meia largura, base, vinco, linha de cintura, topo.
-  const sec = [
-    [2.04, 0.70, 0.24, 0.40, 0.50, 0.54], [1.94, 0.78, 0.17, 0.42, 0.57, 0.62], [1.45, 0.83, 0.15, 0.46, 0.66, 0.72],
-    [0.95, 0.84, 0.15, 0.48, 0.72, 0.80], [0.30, 0.83, 0.15, 0.48, 0.76, 0.84], [-0.90, 0.83, 0.15, 0.49, 0.79, 0.86],
-    [-1.45, 0.84, 0.16, 0.50, 0.81, 0.90], [-1.90, 0.81, 0.24, 0.50, 0.81, 0.90], [-2.03, 0.76, 0.32, 0.50, 0.78, 0.86],
-  ];
+  const topAt = (x) => { for (let i = 0; i + 1 < sec.length; i++) if (x <= sec[i][0] && x >= sec[i + 1][0]) return sec[i][5] + (sec[i + 1][5] - sec[i][5]) * (sec[i][0] - x) / (sec[i][0] - sec[i + 1][0]); return sec[0][5]; };
+  const nose = sec[0][0], rear = sec[sec.length - 1][0];
   const ring = ([x, w, y0, y1, y2, y3]) => [[x, y0, w * 0.95], [x, y1, w], [x, y1 + 0.045, w], [x, y2, w * 0.965], [x, y3, w * 0.86]];
   for (let i = 0; i + 1 < sec.length; i++) {
     const a = ring(sec[i]), b = ring(sec[i + 1]);
     for (const k of [1, -1]) {
       const f = (p) => [p[0], p[1], p[2] * k];
-      for (let j = 0; j < 4; j++) m.quad(f(a[j]), f(b[j]), f(b[j + 1]), f(a[j + 1]), [lower, stripe, paint, paint][j], 0, j === 1 ? 0.6 : 1, j === 1 ? 0.10 : 0);
+      for (let j = 0; j < 4; j++) m.quad(f(a[j]), f(b[j]), f(b[j + 1]), f(a[j + 1]), [lower, stripe, paint, paint][j], 0, j === 1 && !shape.mono ? 0.6 : 1, j === 1 && !shape.mono ? 0.10 : 0);
     }
     const A = a[4], B = b[4];
     m.quad(A, B, [B[0], B[1], -B[2]], [A[0], A[1], -A[2]], paint, 0, 1);
@@ -35,12 +33,11 @@ export function buildCar(self, colors) {
     for (let j = 0; j < 4; j++) m.quad(r[j], r[j + 1], [r[j + 1][0], r[j + 1][1], -r[j + 1][2]], [r[j][0], r[j][1], -r[j][2]], j === 0 ? black : dir > 0 ? paint : lower, 0, 0.8);
   }
   // Tomada de ar e placa traseira refletiva.
-  m.box([2.03, 0.30, 0], F, S, 0.03, 0.055, 0.42, black);
-  m.box([-2.045, 0.42, 0], F, S, 0.012, 0.075, 0.17, [0.5, 0.5, 0.55], 0.7);
+  m.box([nose - 0.01, sec[0][2] + 0.08, 0], F, S, 0.03, 0.055, 0.42, black);
+  m.box([rear - 0.015, 0.42, 0], F, S, 0.012, 0.075, 0.17, [0.5, 0.5, 0.55], 0.7);
 
   // Cabine: colunas pintadas, vidros escuros, traseira caindo até a tampa.
-  const b = { f: [0.88, 0.80, 0.70], rf: [0.10, 1.20, 0.545], rr: [-0.72, 1.215, 0.545], r: [-1.62, 0.89, 0.66] };
-  const mid = [-0.42, 0.845, 0.715], midR = [-0.46, 1.215, 0.55];
+  const b = shape.cabin, { mid, midR } = b;
   const mir = (p) => [p[0], p[1], -p[2]];
   const inset = (P, k) => { const c = [0, 1, 2].map((q) => P.reduce((s, p) => s + p[q], 0) / P.length); return P.map((p) => p.map((v, q) => c[q] + (v - c[q]) * k)); };
   const pane = (P, n) => { m.quad(...P, paint, 0, 1); const o = inset(P, 0.88).map((p) => [p[0] + n[0] * 0.008, p[1] + n[1] * 0.008, p[2] + n[2] * 0.008]); m.quad(...o, glass, 0, 1.4); };
@@ -49,17 +46,37 @@ export function buildCar(self, colors) {
   m.quad(b.rf, b.rr, mir(b.rr), mir(b.rf), paint, 0, 1);
   for (const k of [1, -1]) {
     const q = (p) => (k > 0 ? p : mir(p));
-    pane([b.f, mid, midR, b.rf].map(q), [0, 0.25, k]);
+    if (b.quarter) {
+      // Janelinha triangular entre o para-brisa e a porta, com a coluna no meio.
+      const Q = b.quarter, t = (b.f[0] - Q[0]) / (b.f[0] - b.rf[0]), T = b.f.map((v, i) => v + (b.rf[i] - v) * t), D = [Q[0] - 0.07, Q[1] + 0.002, Q[2]];
+      pane([b.f, Q, T, T].map(q), [0, 0.25, k]); m.quad(...[Q, D, b.rf, T].map(q), paint, 0, 1); pane([D, mid, midR, b.rf].map(q), [0, 0.25, k]);
+    } else pane([b.f, mid, midR, b.rf].map(q), [0, 0.25, k]);
     pane([mid, b.r, b.rr, midR].map(q), [0, 0.25, k]);
-    m.box([0.62, 0.90, k * 0.80], F, S, 0.09, 0.05, 0.08, paint, 0, 0.8); // retrovisor
+    m.box([b.f[0] - 0.26, b.f[1] + 0.11, k * 0.80], F, S, 0.08, 0.05, 0.08, shape.style === 1 ? lower : paint, 0, 0.8); // retrovisor
   }
   // Aerofólio.
-  m.box([-1.93, 1.03, 0], F, S, 0.13, 0.016, 0.70, lower, 0, 0.8);
-  for (const k of [1, -1]) m.box([-1.92, 0.955, k * 0.55], F, S, 0.05, 0.07, 0.015, lower);
-  // Faróis escamoteáveis levantados.
+  if (shape.wing) {
+    const [x, y, half, chord, kind] = shape.wing; m.box([x, y, 0], F, S, chord, 0.016, half, lower, 0, 0.8);
+    if (kind !== 'lip') for (const k of [1, -1]) { const base = topAt(x), z = kind === 'high' ? 0.62 : 0.55; m.box([x + 0.01, (y + base) / 2, k * z], F, S, 0.05, Math.max(0.02, (y - base) / 2), 0.015, lower); if (kind === 'high') m.box([x, y + 0.02, k * half], F, S, chord + 0.03, 0.07, 0.012, lower, 0, 0.8); }
+  }
+  // Faróis. uv.y > 0 é peça que emite luz.
+  const lamp = [1, 0.97, 0.9], [kind, hx, hy, hz] = shape.head;
+  const disc = (mesh, x, y, z, r, col, u, v, dir = 1) => { for (let q = 0; q < 12; q++) { const p = (e, d) => [x, y + Math.sin(e / 12 * 6.2832) * d, z + Math.cos(e / 12 * 6.2832) * d]; mesh.quad([x, y, z], p(q, r), p(q + 1, r), [x, y, z], col, 0, u, v); } void dir; };
   for (const k of [1, -1]) {
-    m.box([1.58, 0.755, k * 0.55], F, S, 0.12, 0.072, 0.135, paint, 0, 0.9); m.box([1.704, 0.762, k * 0.55], F, S, 0.004, 0.062, 0.125, black);
-    m.box([1.71, 0.762, k * 0.55], F, S, 0.005, 0.045, 0.105, [1, 0.97, 0.9], 0, 0, 3);
+    if (kind === 'popup') { m.box([hx, hy, k * hz], F, S, 0.12, 0.072, 0.135, paint, 0, 0.9); m.box([hx + 0.124, hy + 0.007, k * hz], F, S, 0.004, 0.062, 0.125, black); m.box([hx + 0.13, hy + 0.007, k * hz], F, S, 0.005, 0.045, 0.105, lamp, 0, 0, 3); }
+    if (kind === 'round') { disc(m, hx + 0.03, hy, k * hz, 0.125, [0.42, 0.43, 0.5], 1.3, 0); disc(m, hx + 0.036, hy, k * hz, 0.098, lamp, 0, 3); }
+    // 'swept': farol grande que sobe pela quina do capô, pintado na própria lataria pelo shader.
+    if (kind === 'slim') { m.box([hx + 0.01, hy, k * hz], F, S, 0.05, 0.05, 0.20, black, 0, 1.2); m.box([hx + 0.062, hy + 0.006, k * (hz + 0.07)], F, S, 0.004, 0.026, 0.085, lamp, 0, 0, 3); m.box([hx + 0.062, hy + 0.006, k * (hz - 0.09)], F, S, 0.004, 0.026, 0.05, lamp, 0, 0, 1.6); }
+    if (kind === 'blade') { m.quad([hx + 0.06, hy, k * (hz - 0.22)], [hx - 0.02, hy + 0.055, k * (hz + 0.20)], [hx - 0.03, hy + 0.10, k * (hz + 0.20)], [hx + 0.045, hy + 0.028, k * (hz - 0.22)], lamp, 0, 0, 3); }
+    if (kind === 'square') { m.box([hx, hy, k * hz], F, S, 0.012, 0.085, 0.13, black, 0, 1.2); m.box([hx + 0.013, hy, k * hz], F, S, 0.004, 0.066, 0.108, lamp, 0, 0, 3); }
+    if (shape.intake) { m.quad([-0.34, 0.50, k * 0.862], [-0.74, 0.50, k * 0.868], [-0.80, 0.76, k * 0.845], [-0.56, 0.76, k * 0.838], black, 0, 0.3); }
+  }
+  if (shape.mono) { m.box([nose - 0.004, 0.565, 0], F, S, 0.016, 0.045, 0.36, black, 0, 1.2); m.box([nose + 0.014, 0.575, 0], F, S, 0.006, 0.010, 0.36, [0.45, 0.46, 0.52], 0, 1.4); for (const k of [1, -1]) disc(m, nose - 0.012, 0.32, k * 0.60, 0.05, [0.75, 0.85, 1], 0, 0.8); }
+  if (shape.intake) for (let q = 0; q < 4; q++) m.box([-1.42 - q * 0.10, topAt(-1.45) + 0.012, 0], F, S, 0.03, 0.012, 0.44, black, 0, 0.5);
+  if (shape.bed) {
+    for (const k of [1, -1]) m.box([-0.79, 0.77, k * 0.80], F, S, 1.21, 0.17, 0.02, paint, 0, 0.9);
+    m.box([-2.0, 0.77, 0], F, S, 0.02, 0.17, 0.80, paint, 0, 0.9); m.box([0.41, 0.77, 0], F, S, 0.02, 0.17, 0.80, paint, 0, 0.9);
+    const wood = [0.11, 0.085, 0.075]; for (const [x, z, h] of [[-0.1, 0.36, 0.20], [-0.1, -0.36, 0.20], [-0.72, 0.34, 0.20], [-0.72, -0.38, 0.13]]) { m.box([x, 0.62 + h, z], F, S, 0.27, h, 0.31, wood, 0, 0.1); m.box([x, 0.62 + h, z], F, S, 0.275, 0.018, 0.315, [0.04, 0.03, 0.03]); }
   }
   // Caixas de roda. O shader recorta um buraco redondo na lataria; aqui ficam o fundo preto, bem para
   // dentro, e o para-lama. Assim nada passa na frente do pneu, nem com a roda toda virada na deriva.
@@ -74,19 +91,25 @@ export function buildCar(self, colors) {
   }
   // Detalhes: lábio dianteiro, saias, difusor, escapes, entradas no capô e maçanetas.
   const carbon = [0.022, 0.022, 0.028], chrome = [0.42, 0.43, 0.5];
-  m.box([1.95, 0.168, 0], F, S, 0.11, 0.012, 0.74, carbon, 0, 0.7); m.box([-0.07, 0.165, 0.84], F, S, 0.80, 0.045, 0.035, carbon, 0, 0.7); m.box([-0.07, 0.165, -0.84], F, S, 0.80, 0.045, 0.035, carbon, 0, 0.7);
-  m.box([-2.03, 0.27, 0], F, S, 0.05, 0.085, 0.60, carbon, 0, 0.5); for (let q = -2; q <= 2; q++) m.box([-2.09, 0.25, q * 0.2], F, S, 0.05, 0.07, 0.008, carbon, 0, 0.5);
+  m.box([nose - 0.09, sec[1][2] - 0.002, 0], F, S, 0.11, 0.012, 0.74, carbon, 0, 0.7); m.box([-0.07, 0.165, 0.84], F, S, 0.80, 0.045, 0.035, carbon, 0, 0.7); m.box([-0.07, 0.165, -0.84], F, S, 0.80, 0.045, 0.035, carbon, 0, 0.7);
+  m.box([rear, 0.27, 0], F, S, 0.05, 0.085, 0.60, carbon, 0, 0.5); for (let q = -2; q <= 2; q++) m.box([rear - 0.06, 0.25, q * 0.2], F, S, 0.05, 0.07, 0.008, carbon, 0, 0.5);
   for (const k of [1, -1]) {
-    m.box([-2.09, 0.30, k * 0.52], F, S, 0.06, 0.042, 0.042, chrome, 0, 1.4); m.box([-2.155, 0.30, k * 0.52], F, S, 0.002, 0.03, 0.03, [0.004, 0.004, 0.005]);
-    m.box([1.12, 0.778, k * 0.30], F, S, 0.16, 0.012, 0.085, black, 0, 0.3); for (let q = 0; q < 3; q++) m.box([1.03 + q * 0.085, 0.792, k * 0.30], F, S, 0.012, 0.012, 0.085, carbon, 0, 0.8);
-    m.box([-0.28, 0.735, k * 0.815], F, S, 0.07, 0.013, 0.012, chrome, 0, 1.2); m.box([2.045, 0.445, k * 0.55], F, S, 0.012, 0.028, 0.13, [0.7, 0.85, 1], 0, 0, 0.8);
+    m.box([rear - 0.06, 0.30, k * 0.52], F, S, 0.06, 0.042, 0.042, chrome, 0, 1.4); m.box([rear - 0.125, 0.30, k * 0.52], F, S, 0.002, 0.03, 0.03, [0.004, 0.004, 0.005]);
+    if (shape.vents) { const y = topAt(1.12); m.box([1.12, y + 0.004, k * shape.vents], F, S, 0.16, 0.012, 0.085, black, 0, 0.3); for (let q = 0; q < 3; q++) m.box([1.03 + q * 0.085, y + 0.018, k * shape.vents], F, S, 0.012, 0.012, 0.085, carbon, 0, 0.8); }
+    m.box([b.mid[0] + 0.14, b.mid[1] - 0.10, k * 0.822], F, S, 0.07, 0.013, 0.012, chrome, 0, 1.2); if (kind === 'popup') m.box([2.045, 0.445, k * 0.55], F, S, 0.012, 0.028, 0.13, [0.7, 0.85, 1], 0, 0, 0.8);
   }
-  m.box([2.05, 0.47, 0], F, S, 0.01, 0.018, 0.07, chrome, 0, 1.4);
+  m.box([nose + 0.01, sec[0][3] + 0.07, 0], F, S, 0.01, 0.018, 0.07, chrome, 0, 1.4);
   const body = new THREE.Mesh(m.geometry(), material);
 
   // Lanterna: régua vermelha dividida em blocos, geometria à parte para acender no freio.
   const t = new Mesher();
-  for (let q = -6; q <= 6; q++) if (Math.abs(q) > 1.5) t.box([-2.04, 0.665, q * 0.112], F, S, 0.012, 0.05, 0.049, [1, 0.03, 0.16], 0, 0, 1);
+  const [tk, ty] = shape.tail, tx = rear - 0.012, red = [1, 0.03, 0.16];
+  if (tk === 'blocks') for (let q = -6; q <= 6; q++) if (Math.abs(q) > 1.5) t.box([tx, ty, q * 0.112], F, S, 0.012, 0.05, 0.049, red, 0, 0, 1);
+  if (tk === 'bar') t.box([tx, ty, 0], F, S, 0.012, 0.022, 0.70, red, 0, 0, 1);
+  if (tk === 'quad') for (const z of [0.34, 0.60]) for (const k of [1, -1]) disc(t, tx - 0.014, ty, k * z, 0.095, red, 0, 1);
+  if (tk === 'tall') for (const k of [1, -1]) t.box([tx, ty, k * 0.66], F, S, 0.012, 0.115, 0.055, red, 0, 0, 1);
+  if (tk === 'tower') for (const k of [1, -1]) { t.box([tx - 0.004, ty, k * 0.68], F, S, 0.022, 0.155, 0.072, red, 0, 0, 1); t.box([tx, ty - 0.11, k * 0.54], F, S, 0.016, 0.042, 0.07, red, 0, 0, 1); }
+  if (tk === 'small') for (const k of [1, -1]) t.box([tx, ty, k * 0.64], F, S, 0.012, 0.045, 0.10, red, 0, 0, 1);
   const tailMaterial = new THREE.MeshBasicMaterial({ color: 0xff1030, side: THREE.DoubleSide });
   const tail = new THREE.Mesh(t.geometry(), tailMaterial);
 
@@ -118,7 +141,8 @@ export function buildCar(self, colors) {
   const chassis = new THREE.Group(), group = new THREE.Group();
   chassis.add(body, tail);
   group.add(chassis, shadow, ...wheels.map((q) => q.pivot));
-  return { group, chassis, wheels, tailMaterial, uniforms, spinF: 0, spinR: 0 };
+  const flare = kind === 'popup' ? [hx + 0.2, hy + 0.03, hz] : [hx + 0.08, hy, hz], tz = { blocks: 0.45, bar: 0.5, quad: 0.47, tall: 0.66, tower: 0.67, small: 0.64 }[tk];
+  return { flare, tailFlare: [rear - 0.07, ty, tz], group, chassis, wheels, tailMaterial, uniforms, spinF: 0, spinR: 0 };
 }
 
 const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), M = new THREE.Matrix4();
