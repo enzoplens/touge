@@ -6,7 +6,8 @@ const only = process.argv[2];
 if (only !== '--comparacoes') run('train.mjs', '--name', 'principal', '--seed', 1);
 // As comparações usam metade das gerações; a semente 2 roda com o mesmo orçamento delas.
 if (only !== '--principal') {
-  run('champion.mjs');
+  run('champion.mjs', '--stop', 100);
+  run('tournament.mjs');
   run('train.mjs', '--name', 'semente-2', '--seed', 2, '--generations', 300);
   run('train.mjs', '--name', 'sem-deriva', '--seed', 2, '--generations', 300, '--drift', 0);
   run('train.mjs', '--name', 'linear', '--seed', 2, '--generations', 300, '--linear', true);

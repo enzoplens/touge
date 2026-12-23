@@ -12,12 +12,13 @@ const start = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.len
 const cfg = { ...CONFIG, home: true, drift: 0, roads: 2, generations: arg('generations', 420), sigma: 0.035, sigmaEnd: 0.008, lr: 0.02, lrEnd: 0.003 };
 const pool = createPool(arg('workers', 0) || undefined), evo = createEvolution(cfg, seed, start), t0 = Date.now(), curve = [], f32 = (w) => Float64Array.from(Float32Array.from(w));
 let best = { time: 1e9 }; const tasks = Array.from({ length: evo.size / 4 }, (_, k) => [k * 4, k * 4 + 4]);
-for (let g = 0; g <= cfg.generations; g++) {
+const stop = arg('stop', cfg.generations); // interrompe antes sem mudar o ritmo do treino
+for (let g = 0; g <= stop; g++) {
   // Fica guardada a volta limpa mais rápida que a rede-mãe já fez, largando dos dois lados.
   const w = f32(evo.mean), q = homeScore(w); if (q.time && q.time < best.time) best = { time: q.time, gen: g, w: Buffer.from(Float32Array.from(w).buffer).toString('base64') };
   curve.push([g, +q.time.toFixed(3)]);
   if (g % 20 === 0) { console.log(`lenda g${g} ${((Date.now() - t0) / 1000).toFixed(0)}s volta ${q.time.toFixed(2)} melhor ${best.time.toFixed(2)}`); if (best.w) fs.writeFileSync(new URL('run.json', dir), JSON.stringify({ name: 'lenda', seed, from: 'principal', cfg, best, curve })); }
-  if (g === cfg.generations) break;
+  if (g === stop) break;
   evo.tell((await Promise.all(tasks.map(([a, z]) => pool.run({ kind: 'evaluate', mean: evo.mean, cfg, seed, gen: g, from: a, to: z })))).flat());
 }
 fs.writeFileSync(new URL('run.json', dir), JSON.stringify({ name: 'lenda', seed, from: 'principal', cfg, best, curve }));

@@ -39,11 +39,11 @@ const firstDone = serra.find((q) => q.finished)?.gen ?? 20, story = [...new Set(
 const p = profileNet(weights), roads = TEST.slice(0, 8), lapAll = (mask) => summary(roads.map((id) => ({ ...lapWith(weights, mask, roadFor(id)), road: id })));
 const ablation = SENSORS.map((s, i) => { const m = newMask(p); m.inOff[i] = 1; return { id: s.id, name: s.name, ...r3(lapAll(m)) }; });
 // A Lenda da Serra: rede treinada na própria pista do jogo. Fica fora da tabela de generalização.
-const L = load('lenda'); let champion = null;
+const cup = load('torneio'), L = cup ?? load('lenda'); let champion = null;
 if (L?.best?.w) {
   const w = net(L.best), q = exam(w, false, ['serra'])[0], t = summary(exam(w, false, TEST));
-  champion = { gen: L.best.gen, extra: L.cfg.generations, time: +q.time.toFixed(2), hits: q.hits, drift: +q.drift.toFixed(1), top: +q.top.toFixed(0), test: r3(t), w: L.best.w, curve: L.curve };
-  console.log('Lenda da Serra', { ...champion, w: undefined, curve: undefined });
+  champion = { laps: cup?.laps ?? 0, families: cup?.families ?? 1, log: (cup?.log ?? []).map((q) => [q.laps, q.best]), time: +q.time.toFixed(2), hits: q.hits, drift: +q.drift.toFixed(1), top: +q.top.toFixed(0), test: r3(t), w: L.best.w };
+  console.log('Lenda da Serra', { ...champion, w: undefined, log: undefined });
 }
 const out = { champion, seed: main.seed, cfg: main.cfg, seconds: main.seconds, episodes: main.episodes, chosen: main.chosen, table, seeds, levels, story, ablation: { base: r3(lapAll(null)), rows: ablation }, curve: main.curve, checkpoints: main.checkpoints };
 fs.mkdirSync(new URL('../data/', import.meta.url), { recursive: true }); fs.writeFileSync(new URL('../data/brain.json', import.meta.url), JSON.stringify(out));

@@ -89,7 +89,7 @@ export function evaluate(mean, cfg, seed, gen, from, to) {
   for (let m = from; m < to; m++) {
     mutate(mean, gs, m >> 1, m & 1 ? -1 : 1, sigma, scratch);
     let f = 0; for (const [a, b] of les) f += episode(scratch, a, b, cfg);
-    f /= les.length;
+    if (les.length) f /= les.length;
     if (cfg.home) f += homeScore(scratch).score / 4;
     out.push(f);
   }
