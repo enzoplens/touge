@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#06060f">
+<title>Touge</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="src/main.js"></script>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="time" aria-label="Tempo">pronto</div>
+<section id="help">
+  <p><b>Setas</b> ou <b>WASD</b> dirigem. <b>Espaço</b> puxa o freio de mão.</p>
+  <p><b>R</b> volta à largada, <b>C</b> troca a câmera, <b>T</b> abre os ajustes, <b>M</b> corta o som.</p>
+</section>
+<section id="tune" hidden><h2>Ajustes do carro</h2></section>
+<canvas id="dash" aria-hidden="true"></canvas>
+<button id="reset" type="button">Largada</button>
+<div id="touch">
+  <div data-wheel><i></i></div>
+  <button type="button" data-pedal="handbrake">mão</button>
+  <button type="button" data-pedal="brake">freio</button>
+  <button type="button" data-pedal="throttle">gás</button>
+</div>
+</body>
+</html>

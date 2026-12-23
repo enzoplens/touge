@@ -1,0 +1,257 @@
+// Constrói a serra em volta da pista da simulação: asfalto, guard-rails, muros, postes,
+// terreno, cedros, cidade no vale e céu. Nada aqui interfere na física.
+import * as THREE from '../../vendor/three/three.module.js';
+import { nightMaterial, Mesher, FOG } from './night.js';
+
+const LAMP = [0.50, 0.86, 1.0]; // lâmpada de mercúrio, branca puxando para o azul
+
+function rng(seed) {
+  return () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+}
+const fract = (x) => x - Math.floor(x);
+const hash2 = (x, y) => fract(Math.sin(x * 127.1 + y * 311.7) * 43758.5453);
+function noise2(x, y) {
+  const i = Math.floor(x), j = Math.floor(y);
+  let f = x - i, g = y - j; f = f * f * (3 - 2 * f); g = g * g * (3 - 2 * g);
+  const a = hash2(i, j), b = hash2(i + 1, j), c = hash2(i, j + 1), d = hash2(i + 1, j + 1);
+  return a + (b - a) * f + (c - a) * g + (a - b - c + d) * f * g;
+}
+const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+export function buildWorld(scene, track) {
+  const rand = rng(20261223);
+  const at = (i, d, h = 0) => [track.x[i] - track.tz[i] * d, track.y[i] + h, track.z[i] + track.tx[i] * d];
+
+  // Busca rápida do ponto de pista mais próximo, por células.
+  const CELL = 24, cells = new Map();
+  for (let i = 0; i < track.n; i += 2) {
+    const k = Math.floor(track.x[i] / CELL) + ',' + Math.floor(track.z[i] / CELL);
+    if (!cells.has(k)) cells.set(k, []);
+    cells.get(k).push(i);
+  }
+  let zMean = 0;
+  for (let i = 0; i < track.n; i++) zMean += track.z[i] / track.n;
+  const x0 = track.x[0], x1 = track.x[track.n - 1], fallRate = track.y[track.n - 1] / (x1 - x0);
+  function ground(x, z) {
+    const natural = Math.max(-160, (x - x0) * fallRate) - (z - zMean) * 0.42
+      + (noise2(x * 0.012, z * 0.012) - 0.5) * 34 + (noise2(x * 0.05, z * 0.05) - 0.5) * 7;
+    let near = 1e9, w = 0, h = 0;
+    const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
+      const list = cells.get((ci + a) + ',' + (cj + b));
+      if (!list) continue;
+      for (const i of list) {
+        const dx = x - track.x[i], dz = z - track.z[i], d2 = dx * dx + dz * dz;
+        if (d2 < near) near = d2;
+        const q = 1 / (d2 * d2 + 1); w += q; h += q * track.y[i];
+      }
+    }
+    if (w === 0) return { y: natural, near: 1e3 };
+    near = Math.sqrt(near);
+    const flat = h / w - 0.5 - step(5.5, 9, near) * 0.3;
+    return { y: flat + (natural - flat) * step(7.5, 44, near), near };
+  }
+
+  // Postes: um a cada 46 m, sempre do lado de fora da curva; alguns apagados, como na vida real.
+  const lamps = [];
+  for (let i = 22; i < track.n - 10; i += 46) {
+    if (hash2(i, 3) < 0.16) continue;
+    const side = track.kappa[i] > 0.004 ? -1 : track.kappa[i] < -0.004 ? 1 : (i / 46) % 2 < 1 ? 1 : -1;
+    const head = at(i, side * (track.wall - 1.5), 6.1);
+    lamps.push({ i, side, x: head[0], y: head[1], z: head[2], power: 0.8 + hash2(i, 9) * 0.4 });
+  }
+  const lightAt = (x, y, z) => {
+    let e = 0;
+    for (const l of lamps) {
+      const dx = x - l.x, dy = l.y - y, dz = z - l.z, h2 = dx * dx + dz * dz;
+      if (h2 > 1600 || dy < 0) continue;
+      const r2 = h2 + dy * dy;
+      e += l.power * 34 * dy / Math.sqrt(r2) / (r2 + 6) * (1 - h2 / 1600);
+    }
+    return [e * LAMP[0], e * LAMP[1], e * LAMP[2]];
+  };
+
+  // Asfalto.
+  const road = new Mesher(lightAt);
+  const across = [-1, -0.8, -0.5, -0.25, 0, 0.25, 0.5, 0.8, 1].map((k) => k * (track.wall + 0.25));
+  for (let i = 0, row = 0; i < track.n; i += 2, row++) {
+    for (const d of across) road.vertex(at(i, d), [-track.tx[i] * track.grade[i], 1, -track.tz[i] * track.grade[i]], [0.105, 0.108, 0.125], 0, d, i);
+    if (row) for (let k = 0; k < across.length - 1; k++) {
+      const a = (row - 1) * across.length + k, b = a + across.length;
+      road.i.push(a, a + 1, b + 1, a, b + 1, b);
+    }
+  }
+  scene.add(new THREE.Mesh(road.geometry(), nightMaterial('ROAD')));
+
+  // Guard-rail no lado do vale, muro de contenção no lado do morro.
+  const steel = [0.42, 0.45, 0.50], concrete = [0.24, 0.24, 0.27];
+  const built = new Mesher(lightAt);
+  for (const side of [-1, 1]) {
+    for (let i = 0; i + 2 < track.n; i += 2) {
+      const j = i + 2, w = side * (track.wall + 0.02);
+      const probe = at(i, side * (track.wall + 5)), high = ground(probe[0], probe[2]).y - track.y[i];
+      const wall = high > 0.5 && Math.abs(track.kappa[i]) < 0.045;
+      if (wall) {
+        const h = Math.min(4.2, 1.6 + high * 0.55);
+        const tone = 0.85 + 0.3 * hash2(Math.floor(i / 6), side);
+        built.quad(at(i, w, -0.1), at(j, w, -0.1), at(j, w + side * 0.5, h), at(i, w + side * 0.5, h), concrete.map((c) => c * tone));
+        built.quad(at(i, w + side * 0.5, h), at(j, w + side * 0.5, h), at(j, w + side * 7, h + 0.5), at(i, w + side * 7, h + 0.5), [0.035, 0.05, 0.045]);
+        if (i % 6 === 0) built.quad(at(i, w - side * 0.01, -0.1), at(i, w - side * 0.01, -0.1).map((q, k) => q + (k === 0 ? track.tx[i] : k === 2 ? track.tz[i] : 0) * 0.08), at(i, w + side * 0.49, h).map((q, k) => q + (k === 0 ? track.tx[i] : k === 2 ? track.tz[i] : 0) * 0.08), at(i, w + side * 0.49, h), [0.07, 0.07, 0.08]);
+      } else {
+        for (const [h0, o0, h1, o1] of [[0.44, 0.0, 0.52, -0.07], [0.52, -0.07, 0.60, 0.0], [0.60, 0.0, 0.68, -0.07], [0.68, -0.07, 0.77, 0.0]])
+          built.quad(at(i, w + side * o0, h0), at(j, w + side * o0, h0), at(j, w + side * o1, h1), at(i, w + side * o1, h1), steel, 0.05);
+        if (i % 4 === 0) built.box(at(i, w + side * 0.12, 0.3), [track.tx[i], track.tz[i]], [-track.tz[i], track.tx[i]], 0.05, 0.5, 0.06, [0.3, 0.31, 0.34]);
+        built.quad(at(i, w, 0), at(j, w, 0), at(j, w + side * 2.6, -2.4), at(i, w + side * 2.6, -2.4), [0.05, 0.06, 0.06]);
+      }
+      // Olhos-de-gato: brancos à esquerda, vermelhos à direita.
+      if (i % 8 === 0) built.box(at(i, w - side * 0.03, wall ? 0.9 : 0.88), [track.tx[i], track.tz[i]], [-track.tz[i], track.tx[i]], 0.035, 0.07, 0.05, [0.3, 0.3, 0.3], side < 0 ? 1.3 : 0.9);
+    }
+  }
+  // Placas de seta do lado de fora das curvas fechadas.
+  for (let i = 0; i < track.n - 4; i += 6) {
+    const k = track.kappa[i];
+    if (Math.abs(k) < 0.018) continue;
+    const out = -Math.sign(k), f = [track.tx[i], track.tz[i]], s = [-track.tz[i], track.tx[i]];
+    const o = at(i, out * (track.wall + 0.35), 1.45);
+    built.box(o, s, f, 0.03, 0.42, 0.40, [0.05, 0.03, 0.10]);
+    // A seta aponta para onde a pista vira, desenhada na face voltada para quem chega.
+    const face = (u, v) => [o[0] + s[0] * -out * 0.05 + f[0] * u, o[1] + v, o[2] + s[1] * -out * 0.05 + f[1] * u];
+    for (const up of [1, -1]) built.quad(face(-0.26, up * 0.32), face(-0.02, up * 0.32), face(0.26, 0), face(0.02, 0), [0.45, 0.4, 0.62], 1.1);
+  }
+  // Postes.
+  for (const l of lamps) {
+    const i = l.i, f = [track.tx[i], track.tz[i]], s = [-track.tz[i], track.tx[i]], w = l.side * (track.wall + 0.35);
+    built.box(at(i, w, 3.0), f, s, 0.07, 3.3, 0.07, [0.16, 0.17, 0.2]);
+    built.box(at(i, (w + l.side * (track.wall - 1.5)) / 2, 6.25), f, s, 0.04, 0.04, 0.95, [0.16, 0.17, 0.2]);
+  }
+  scene.add(new THREE.Mesh(built.geometry(), nightMaterial()));
+  const heads = new Mesher();
+  for (const l of lamps) heads.box([l.x, l.y, l.z], [track.tx[l.i], track.tz[l.i]], [-track.tz[l.i], track.tx[l.i]], 0.13, 0.05, 0.34, LAMP);
+  heads.g = heads.g.map(() => 5);
+  scene.add(new THREE.Mesh(heads.geometry(), nightMaterial('EMIT')));
+
+  // Terreno.
+  const pad = 170, G = 5;
+  let ax = 1e9, bx = -1e9, az = 1e9, bz = -1e9;
+  for (let i = 0; i < track.n; i++) { ax = Math.min(ax, track.x[i]); bx = Math.max(bx, track.x[i]); az = Math.min(az, track.z[i]); bz = Math.max(bz, track.z[i]); }
+  ax -= pad; az -= pad; bx += pad; bz += pad;
+  const nx = Math.ceil((bx - ax) / G), nz = Math.ceil((bz - az) / G);
+  const land = new Mesher(lightAt), heights = new Float32Array((nx + 1) * (nz + 1)), dists = new Float32Array(heights.length);
+  for (let a = 0; a <= nx; a++) for (let b = 0; b <= nz; b++) { const q = ground(ax + a * G, az + b * G); heights[a * (nz + 1) + b] = q.y; dists[a * (nz + 1) + b] = q.near; }
+  const H = (a, b) => heights[Math.min(nx, Math.max(0, a)) * (nz + 1) + Math.min(nz, Math.max(0, b))];
+  for (let a = 0; a <= nx; a++) for (let b = 0; b <= nz; b++) {
+    const n = [H(a - 1, b) - H(a + 1, b), 2 * G, H(a, b - 1) - H(a, b + 1)], l = Math.hypot(...n), t = 0.7 + 0.6 * hash2(a, b);
+    land.vertex([ax + a * G, H(a, b), az + b * G], n.map((q) => q / l), [0.030 * t, 0.046 * t, 0.042 * t]);
+    if (a && b) { const p = (a - 1) * (nz + 1) + b - 1, q = p + nz + 1; land.i.push(p, p + 1, q + 1, p, q + 1, q); }
+  }
+  scene.add(new THREE.Mesh(land.geometry(), nightMaterial()));
+
+  // Cedros: copa em três saias irregulares.
+  const tree = new Mesher();
+  tree.box([0, 0.8, 0], [1, 0], [0, 1], 0.14, 0.9, 0.14, [0.07, 0.055, 0.06]);
+  for (const [y0, y1, r] of [[1.0, 5.2, 1.75], [3.6, 7.6, 1.35], [6.0, 10.4, 0.9]]) for (let k = 0; k < 7; k++) {
+    const p = (q) => { const t = q / 7 * 6.2832, R = r * (0.8 + 0.4 * hash2(q % 7, y0)); return [Math.cos(t) * R, y0 - 0.4 * hash2(y0, q % 7), Math.sin(t) * R]; };
+    const a = p(k), b = p(k + 1);
+    tree.quad(a, b, [0, y1, 0], [0, y1, 0], [0.045, 0.085, 0.075].map((c) => c * (0.7 + 0.6 * hash2(k, y1))));
+  }
+  const spots = [];
+  for (let k = 0; k < 26000 && spots.length < 5200; k++) {
+    const x = ax + rand() * (bx - ax), z = az + rand() * (bz - az), q = ground(x, z);
+    if (q.near < 9.5 || (q.near > 70 && rand() < 0.55) || q.near < 14 && rand() < 0.4) continue;
+    if (noise2(x * 0.03, z * 0.03) < 0.3) continue;
+    spots.push([x, q.y, z]);
+  }
+  const forest = new THREE.InstancedMesh(tree.geometry(), nightMaterial(), spots.length);
+  const glow = new Float32Array(spots.length * 3), m = new THREE.Matrix4(), e = new THREE.Euler(), quat = new THREE.Quaternion();
+  spots.forEach((s, k) => {
+    const h = 0.75 + rand() * 0.75, w = 0.85 + rand() * 0.5;
+    m.compose(new THREE.Vector3(s[0], s[1] - 0.4, s[2]), quat.setFromEuler(e.set((rand() - 0.5) * 0.06, rand() * 6.28, (rand() - 0.5) * 0.06)), new THREE.Vector3(w, h, w));
+    forest.setMatrixAt(k, m);
+    const g = lightAt(s[0], s[1] + 3, s[2]); glow.set([g[0] * 0.8, g[1] * 0.8, g[2] * 0.8], k * 3);
+  });
+  forest.geometry.setAttribute('iGlow', new THREE.InstancedBufferAttribute(glow, 3));
+  forest.frustumCulled = false;
+  scene.add(forest);
+
+  scene.add(buildSky(), buildCity(rand, x1, track.y[track.n - 1], zMean));
+  const halos = buildHalos(lamps);
+  scene.add(halos);
+  return { lamps, lightAt, LAMP, ground };
+}
+
+// Halo dos postes: pontos aditivos que somem na névoa.
+export const pointShader = {
+  vertexShader: /* glsl */`
+    attribute float size; attribute vec3 tint; varying vec3 vT; varying float vFog;
+    uniform float uScale; uniform float uFogK;
+    void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); float d = length(p.xyz);
+      vFog = exp(-d * uFogK); vT = tint; gl_PointSize = clamp(size * uScale / d, 1.0, 420.0); gl_Position = projectionMatrix * p; }`,
+  fragmentShader: /* glsl */`
+    varying vec3 vT; varying float vFog;
+    void main() { float r = length(gl_PointCoord - 0.5) * 2.0; if (r > 1.0) discard;
+      float g = pow(1.0 - r, 2.6) * 0.55 + smoothstep(0.16, 0.0, r) * 0.9;
+      gl_FragColor = vec4(vT * g * vFog, 1.0); }`,
+};
+export const pointUniforms = { uScale: { value: 900 }, uFogK: { value: 0.0042 } };
+
+function buildHalos(lamps) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(lamps.flatMap((l) => [l.x, l.y - 0.1, l.z]), 3));
+  g.setAttribute('size', new THREE.Float32BufferAttribute(lamps.map((l) => 3.6 * l.power), 1));
+  g.setAttribute('tint', new THREE.Float32BufferAttribute(lamps.flatMap(() => [0.42, 0.72, 0.9]), 3));
+  const p = new THREE.Points(g, new THREE.ShaderMaterial({ ...pointShader, uniforms: pointUniforms, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+  p.frustumCulled = false; p.renderOrder = 5;
+  return p;
+}
+
+// A cidade no vale: pontos de luz sobre uma malha de ruas, mais densa no centro.
+function buildCity(rand, x1, y1, zMean) {
+  const pos = [], tint = [], size = [];
+  const cx = x1 + 1900, cz = zMean + 500, tones = [[0.95, 0.97, 1], [0.6, 0.85, 1], [0.62, 0.45, 1], [0.95, 0.5, 0.85], [0.8, 0.9, 1]];
+  for (let k = 0; k < 9000; k++) {
+    const a = rand() * 6.283, r = 1650 * Math.pow(rand(), 0.75);
+    let x = Math.cos(a) * r * 1.0, z = Math.sin(a) * r * 1.9;
+    if (rand() < 0.75) { if (rand() < 0.5) x = Math.round(x / 90) * 90; else z = Math.round(z / 90) * 90; }
+    const c = Math.cos(0.4), s = Math.sin(0.4);
+    pos.push(cx + x * c - z * s, y1 - 210 + rand() * rand() * 40 * (1 - r / 1700), cz + x * s + z * c);
+    const t = tones[Math.floor(rand() * rand() * tones.length)], b = 0.25 + rand() * 0.75;
+    tint.push(t[0] * b, t[1] * b, t[2] * b); size.push(6 + rand() * 7);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('tint', new THREE.Float32BufferAttribute(tint, 3));
+  g.setAttribute('size', new THREE.Float32BufferAttribute(size, 1));
+  const p = new THREE.Points(g, new THREE.ShaderMaterial({ ...pointShader, uniforms: { uScale: pointUniforms.uScale, uFogK: { value: 0.00022 } }, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false }));
+  p.frustumCulled = false; p.renderOrder = 2;
+  return p;
+}
+
+function buildSky() {
+  const m = new THREE.Mesh(new THREE.SphereGeometry(7000, 48, 24), new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, uniforms: { uFog: { value: FOG } },
+    vertexShader: 'varying vec3 vD; void main() { vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
+    fragmentShader: /* glsl */`
+      varying vec3 vD; uniform vec3 uFog;
+      float h(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+      float n(float x) { float i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(h(vec2(i, 1.0)), h(vec2(i + 1.0, 1.0)), f); }
+      void main() {
+        vec3 d = normalize(vD); float a = atan(d.z, d.x);
+        vec3 c = mix(vec3(0.028, 0.024, 0.085), vec3(0.004, 0.005, 0.020), smoothstep(0.0, 0.5, d.y));
+        float city = max(dot(normalize(vec3(d.x, 0.0, d.z)), normalize(vec3(1.0, 0.0, 0.25))), 0.0);
+        c += vec3(0.16, 0.09, 0.30) * pow(city, 3.0) * exp(-abs(d.y + 0.02) * 9.0);
+        vec2 g = vec2(a * 190.0, d.y * 260.0), id = floor(g); float s = h(id);
+        c += vec3(0.75, 0.8, 1.0) * step(0.982, s) * smoothstep(0.30, 0.0, length(fract(g) - 0.5)) * (s - 0.975) * 36.0 * smoothstep(0.03, 0.25, d.y);
+        vec3 M = normalize(vec3(0.35, 0.42, -0.70)); float md = length(d - M);
+        c += vec3(0.85, 0.9, 1.0) * smoothstep(0.030, 0.027, md) * (0.85 - 0.25 * h(floor(d.xy * 90.0))) + vec3(0.10, 0.11, 0.24) * exp(-md * 7.0);
+        float r1 = -0.01 + 0.085 * n(a * 3.0 + 3.0) + 0.03 * n(a * 11.0) + 0.006 * n(a * 60.0);
+        float r2 = -0.05 + 0.075 * n(a * 4.0 + 40.0) + 0.025 * n(a * 17.0);
+        c = mix(c, vec3(0.010, 0.010, 0.036), smoothstep(0.002, -0.002, d.y - r1));
+        c = mix(c, vec3(0.006, 0.006, 0.022), smoothstep(0.002, -0.002, d.y - r2));
+        c = mix(c, uFog * 0.6, smoothstep(-0.05, -0.3, d.y));
+        c = pow(c, vec3(1.0 / 2.2)) + (h(gl_FragCoord.xy) - 0.5) / 200.0;
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  }));
+  m.frustumCulled = false; m.renderOrder = -10;
+  return m;
+}

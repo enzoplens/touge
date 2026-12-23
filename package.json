@@ -1,0 +1,11 @@
+{
+  "name": "touge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Descida de serra à noite contra uma rede neural que aprendeu a dirigir sozinha.",
+  "scripts": {
+    "start": "node scripts/serve.mjs",
+    "test": "node --test"
+  }
+}
