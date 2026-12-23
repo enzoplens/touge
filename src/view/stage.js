@@ -18,19 +18,26 @@ export const PAINT = {
 };
 export const paintOf = (rgb, shape = 'kumo') => ({ shape, paint: rgb.map((c) => c * 0.62), lower: [0.02, 0.02, 0.03], stripe: rgb });
 
+// Níveis de qualidade. A resolução é a última coisa a cair, porque é a que mais aparece.
+const TIERS = [
+  { samples: 0, blur: false, pixels: 1, trees: [38, 260], smoke: 0.35 },
+  { samples: 0, blur: true, pixels: 1.25, trees: [70, 360], smoke: 0.7 },
+  { samples: 4, blur: true, pixels: 1.75, trees: [120, 470], smoke: 1 },
+];
+
 export function createStage(canvas) {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // os shaders já entregam a cor final
   const scene = new THREE.Scene(); scene.background = FOG;
   const camera = new THREE.PerspectiveCamera(58, 1, 0.15, 9000);
   const skids = createSkids(scene), smoke = createSmoke(scene, pointUniforms.uScale), sparks = createSparks(scene);
   const overlay = createOverlay(scene), flares = createFlares(scene), rush = createRush(renderer, scene);
-  let world = null, track = null, actors = [], quality = 1, camYaw = 0, snap = true, W = 1, H = 1;
+  let world = null, track = null, actors = [], tier = 2, sharp = 1, ceiling = 2, manual = null, slow = 0, good = 0, crawl = 0, camYaw = 0, snap = true, W = 1, H = 1;
   const axis = new THREE.Vector3(), eye = new THREE.Vector3(), look = new THREE.Vector3(), eyeS = new THREE.Vector3(), lookS = new THREE.Vector3();
 
   function resize() {
     const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1; W = w; H = h; rush.resize();
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75) * quality); renderer.setSize(w, h, false);
+    renderer.setPixelRatio(Math.max(0.8, Math.min(devicePixelRatio, TIERS[tier].pixels) * sharp)); rush.setSamples(TIERS[tier].samples); renderer.setSize(w, h, false);
     camera.aspect = w / h; pointUniforms.uScale.value = h * renderer.getPixelRatio() * 0.9;
   }
   new ResizeObserver(resize).observe(canvas);
@@ -71,15 +78,30 @@ export function createStage(canvas) {
       flares.update(actors, camera); smoke.update(still ? 0 : dt); sparks.update(still ? 0 : dt);
       const lead = actors[focus] ?? actors[0], mist = track.mist, s = lead?.car.loc.s ?? 0, thick = mist ? Math.max(0, Math.min(1, (s - mist[0]) / 80, (mist[1] - s) / 80)) : 0;
       night.uFogDensity.value = 0.0052 + thick * 0.0085;
-      const shown = place(lead, dt, view), quick = lead && !still && (shown === 'chase' || shown === 'hood');
-      rush.render(camera, lead, quick ? speedOf(lead.car) : 0, still ? 0 : dt, quality > 0.62, shown === 'hood');
+      const shown = place(lead, dt, view); world.update(camera.position, TIERS[tier].trees); const quick = lead && !still && (shown === 'chase' || shown === 'hood');
+      rush.render(camera, lead, quick ? speedOf(lead.car) : 0, still ? 0 : dt, TIERS[tier].blur, shown === 'hood');
     },
-    // Baixa a resolução se o computador não acompanha; sobe de novo se sobrar.
+    // Mede o computador logo na abertura, para já começar no nível certo. readPixels obriga a placa a
+    // terminar cada quadro antes do próximo.
+    benchmark() {
+      const gl = renderer.getContext(), px = new Uint8Array(4), once = () => { api.render(1, 0.001, { view: 'chase' }); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px); };
+      for (let k = 0; k < 5; k++) once(); let ms = 1e9; for (let k = 0; k < 5; k++) { const t = performance.now(); once(); ms = Math.min(ms, performance.now() - t); }
+      if (manual === null) { tier = ms > 13 ? 0 : ms > 7 ? 1 : 2; ceiling = 2; resize(); } snap = true; return ms;
+    },
+    // Chamada uma vez por segundo. Desce depressa quando engasga, sobe devagar e não insiste num nível
+    // que já falhou. Devolve true quando nem o nível mais leve resolve.
     tuneQuality(fps) {
-      const q = fps < 42 ? Math.max(0.5, quality - 0.15) : fps > 57 && quality < 1 ? Math.min(1, quality + 0.05) : quality;
-      if (Math.abs(q - quality) > 0.01) { quality = q; resize(); }
+      crawl = fps < 24 && tier === 0 ? crawl + 1 : 0;
+      if (manual !== null) return crawl > 4;
+      slow = fps < 48 ? slow + 1 : 0; good = fps > 56 ? good + 1 : 0;
+      if (slow >= 2) { slow = 0; if (tier > 0) { ceiling = tier - 1; tier--; resize(); } else if (sharp > 0.81) { sharp = Math.max(0.8, sharp - 0.1); resize(); } }
+      else if (good >= 12) { good = 0; if (sharp < 1) { sharp = Math.min(1, sharp + 0.1); resize(); } else if (tier < ceiling) { tier++; resize(); } }
+      return crawl > 4;
     },
-    get quality() { return quality; },
+    // null = automático; 0 = leve; 2 = bonito.
+    setQuality(v) { manual = v; sharp = 1; ceiling = 2; slow = good = crawl = 0; if (v !== null) tier = v; resize(); },
+    get gpu() { const gl = renderer.getContext(), x = gl.getExtension('WEBGL_debug_renderer_info'); return String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); },
+    get state() { return { tier, sharp, pixels: renderer.getPixelRatio() }; },
     project(x, y, z) { axis.set(x, y, z).project(camera); return [(axis.x + 1) / 2 * W, (1 - axis.y) / 2 * H, axis.z]; },
   };
 
@@ -92,7 +114,7 @@ export function createStage(canvas) {
     for (const k of [-1, 1]) for (const [name, lx, amount] of [['r', -CAR.b, slideR], ['f', CAR.a, slideF * 0.5]]) {
       const x = car.x + c * lx - s * k * 0.72, z = car.z + s * lx + c * k * 0.72, y = car.y + drop * lx + 0.022;
       skids.add(a.slot + name + k, x, y, z, -wz, wx, amount);
-      if (name === 'r' && slideR > 0.25 && Math.random() < dt * 70 * slideR) {
+      if (name === 'r' && slideR > 0.25 && Math.random() < dt * 70 * slideR * TIERS[tier].smoke) {
         const g = world.lightAt(x, y + 0.6, z);
         smoke.puff(x, y, z, wx * v, wz * v, slideR, [0.27 + g[0] * 0.6, 0.20 + g[1] * 0.55, 0.36 + g[2] * 0.55]);
       }

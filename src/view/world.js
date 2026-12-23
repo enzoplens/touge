@@ -1,7 +1,7 @@
 // Constrói a serra em volta da pista da simulação: asfalto, guard-rails, muros, postes,
 // terreno, cedros, cidade no vale e céu. Nada aqui interfere na física.
 import * as THREE from '../../vendor/three/three.module.js';
-import { nightMaterial, Mesher, FOG } from './night.js';
+import { nightMaterial, Mesher, FOG, inPieces } from './night.js';
 import { buildArrows, buildTunnel, TUNNEL } from './neon.js';
 
 const LAMP = [0.50, 0.86, 1.0]; // lâmpada de mercúrio, branca puxando para o azul
@@ -113,7 +113,7 @@ export function buildWorld(parent, track) {
       road.i.push(a, a + 1, b + 1, a, b + 1, b);
     }
   }
-  scene.add(new THREE.Mesh(road.geometry(), nightMaterial('ROAD')));
+  scene.add(inPieces(road.geometry(), nightMaterial('ROAD')));
 
   // Guard-rail no lado do vale, muro de contenção no lado do morro.
   const steel = [0.42, 0.45, 0.50], concrete = [0.24, 0.24, 0.27];
@@ -159,7 +159,7 @@ export function buildWorld(parent, track) {
     built.box(at(i, w, 3.0), f, s, 0.07, 3.3, 0.07, [0.16, 0.17, 0.2]);
     built.box(at(i, (w + l.side * (track.wall - 1.5)) / 2, 6.25), f, s, 0.04, 0.04, 0.95, [0.16, 0.17, 0.2]);
   }
-  scene.add(new THREE.Mesh(built.geometry(), nightMaterial()));
+  scene.add(inPieces(built.geometry(), nightMaterial()));
   const heads = new Mesher();
   for (const q of machines) {
     // Vitrine: três prateleiras de latas coloridas, viradas para a pista.
@@ -197,7 +197,7 @@ export function buildWorld(parent, track) {
     const k = isFine(a, b) ? 1 : N;
     for (let u = a * N; u < (a + 1) * N; u += k) for (let v = b * N; v < (b + 1) * N; v += k) { const p = put(u, v), q = put(u + k, v), r = put(u + k, v + k), t = put(u, v + k); for (const tri of [[p, t, r], [p, r, q]]) { const c = tri.map((x) => info[x]); if (c.some((x) => x.inside) && c.some((x) => x.near < 8)) continue; land.i.push(...tri); } }
   }
-  scene.add(new THREE.Mesh(land.geometry(), nightMaterial()));
+  scene.add(inPieces(land.geometry(), nightMaterial()));
 
   // Cedros: copa em três saias irregulares.
   const tree = new Mesher();
@@ -205,7 +205,7 @@ export function buildWorld(parent, track) {
   for (const [y0, y1, r] of [[1.0, 5.2, 1.75], [3.6, 7.6, 1.35], [6.0, 10.4, 0.9]]) for (let k = 0; k < 7; k++) {
     const p = (q) => { const t = q / 7 * 6.2832, R = r * (0.8 + 0.4 * hash2(q % 7, y0)); return [Math.cos(t) * R, y0 - 0.4 * hash2(y0, q % 7), Math.sin(t) * R]; };
     const a = p(k), b = p(k + 1);
-    tree.quad(a, b, [0, y1, 0], [0, y1, 0], [0.045, 0.085, 0.075].map((c) => c * (0.7 + 0.6 * hash2(k, y1))));
+    tree.tri(a, b, [0, y1, 0], [0.045, 0.085, 0.075].map((c) => c * (0.7 + 0.6 * hash2(k, y1))));
   }
   const spots = [];
   for (let k = 0; k < 60000 && spots.length < 7000; k++) {
@@ -216,24 +216,30 @@ export function buildWorld(parent, track) {
   }
   // Bosque fechado sobre o túnel, para o morro da chegada não ficar pelado.
   for (let k = 0; k < 420; k++) { const i = track.finishS + 9 + Math.floor(Math.pow(rand(), 1.5) * 150), d = (rand() * 2 - 1) * 34, p = at(Math.min(track.n - 1, i), d), q = ground(p[0], p[2]); if (q.inside) spots.push([p[0], q.y, p[2]]); }
-  const forest = new THREE.InstancedMesh(tree.geometry(), nightMaterial(), spots.length);
-  const glow = new Float32Array(spots.length * 3), m = new THREE.Matrix4(), e = new THREE.Euler(), quat = new THREE.Quaternion();
-  spots.forEach((s, k) => {
-    const h = 0.75 + rand() * 0.75, w = 0.85 + rand() * 0.5;
-    m.compose(new THREE.Vector3(s[0], s[1] - 0.4, s[2]), quat.setFromEuler(e.set((rand() - 0.5) * 0.06, rand() * 6.28, (rand() - 0.5) * 0.06)), new THREE.Vector3(w, h, w));
-    forest.setMatrixAt(k, m);
-    const g = lightAt(s[0], s[1] + 3, s[2]); glow.set([g[0] * 0.8, g[1] * 0.8, g[2] * 0.8], k * 3);
-  });
-  forest.geometry.setAttribute('iGlow', new THREE.InstancedBufferAttribute(glow, 3));
-  forest.frustumCulled = false;
-  scene.add(forest);
+  // De longe, seis triângulos bastam: a silhueta é a mesma e a névoa esconde o resto.
+  const distant = new Mesher(); for (const [y0, y1, r] of [[0.8, 7.4, 1.6], [4.6, 10.4, 1.05]]) for (let k = 0; k < 3; k++) { const t = k / 3 * 6.2832, v = (k + 1) / 3 * 6.2832; distant.tri([Math.cos(t) * r, y0, Math.sin(t) * r], [Math.cos(v) * r, y0, Math.sin(v) * r], [0, y1, 0], [0.045, 0.085, 0.075].map((c) => c * (0.75 + 0.2 * k))); }
+  const fullTree = tree.geometry(), lightTree = distant.geometry(), leaf = nightMaterial(), groves = [], plots = new Map(), PLOT = 64;
+  const m = new THREE.Matrix4(), e = new THREE.Euler(), quat = new THREE.Quaternion();
+  for (const s of spots) { const k = Math.floor(s[0] / PLOT) + ',' + Math.floor(s[2] / PLOT); if (!plots.has(k)) plots.set(k, []); plots.get(k).push(s); }
+  for (const list of plots.values()) {
+    const glow = new Float32Array(list.length * 3), pair = [fullTree, lightTree].map((base) => { const g = new THREE.BufferGeometry(); for (const n in base.attributes) g.setAttribute(n, base.attributes[n]); g.setIndex(base.index); return new THREE.InstancedMesh(g, leaf, list.length); });
+    list.forEach((s, k) => {
+      const h = 0.75 + rand() * 0.75, w = 0.85 + rand() * 0.5;
+      m.compose(new THREE.Vector3(s[0], s[1] - 0.4, s[2]), quat.setFromEuler(e.set((rand() - 0.5) * 0.06, rand() * 6.28, (rand() - 0.5) * 0.06)), new THREE.Vector3(w, h, w)); pair.forEach((q) => q.setMatrixAt(k, m));
+      const g = lightAt(s[0], s[1] + 3, s[2]); glow.set([g[0] * 0.8, g[1] * 0.8, g[2] * 0.8], k * 3);
+    });
+    const shared = new THREE.InstancedBufferAttribute(glow, 3); pair.forEach((q) => { q.geometry.setAttribute('iGlow', shared); q.computeBoundingSphere(); scene.add(q); });
+    const o = pair[0].boundingSphere; groves.push({ x: o.center.x, z: o.center.z, r: o.radius, full: pair[0], light: pair[1] });
+  }
 
   scene.add(buildArrows(track, at), ...buildTunnel(track, at, ground));
   scene.add(buildSky(), buildCity(rand, track.x[track.n - 1], track.y[track.n - 1], (az + bz) / 2));
   const halos = buildHalos(lamps.filter((l) => !l.hidden));
   scene.add(halos);
   const dispose = () => { parent.remove(scene); scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); o.dispose?.(); }); };
-  return { lamps, lightAt, LAMP, ground, dispose };
+  // Cada quadrado do bosque escolhe entre árvore completa, árvore simples ou nada, pela distância.
+  const update = (eye, [near, far]) => { for (const c of groves) { const d = Math.hypot(c.x - eye.x, c.z - eye.z) - c.r; c.full.visible = d < near; c.light.visible = d >= near && d < far; } };
+  return { lamps, lightAt, LAMP, ground, dispose, update };
 }
 
 // Halo dos postes: pontos aditivos que somem na névoa.

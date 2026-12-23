@@ -328,7 +328,7 @@ const keepMine = () => saveMyBrain(lab.evo.mean, { gen: lab.evo.gen, seed: lab.e
 $('#l-open').addEventListener('click', () => { keepMine(); enter('brain', { value: 'minha', weights: Float64Array.from(lab.evo.mean) }); }); $('#l-race').addEventListener('click', () => { keepMine(); enter('race', { rival: 'minha' }); });
 
 // ---- Quadro a quadro --------------------------------------------------------------------------
-let last = performance.now(), frames = 0, fpsAt = last, uiAt = 0, capAt = 0, netAt = 0;
+let startedAt = 0, last = performance.now(), frames = 0, fpsAt = last, uiAt = 0, capAt = 0, netAt = 0;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now; if (document.hidden) return;
   if (S.phase === 'count') { S.wait -= dt; const n = Math.ceil(S.wait); $('#count').textContent = n > 0 && n <= 3 ? n : ''; if (S.wait <= 0) { S.phase = 'run'; S.go = 0.8; $('#count').textContent = L('Vai', 'Go'); } }
@@ -342,7 +342,7 @@ function frame(now) {
   overlay(now); fade(); stage.render(S.paused ? 1 : S.acc / DT, S.paused ? dt : dt * S.speed, { focus: S.focus, view: (S.mode === 'race' || S.mode === 'trial' || S.mode === 'watch') && lead.finish ? 'finish' : S.view, still: S.paused });
   hud(now); if (saved) S.runners[0].car = saved;
   audio.update(lead.car, lead.ctl.throttle ?? 0, speedOf(lead.car), S.paused || S.mode === 'menu' || S.mode === 'how' || S.mode === 'garage' || !$('#setup').hidden, rivalSound());
-  if (++frames && now - fpsAt > 1000) { window.__fps = frames * 1000 / (now - fpsAt); if (now > 6000) stage.tuneQuality(window.__fps); frames = 0; fpsAt = now; }
+  if (++frames && now - fpsAt > 1000) { window.__fps = frames * 1000 / (now - fpsAt); if (now - startedAt > 4000 && !S.busy && stage.tuneQuality(window.__fps)) slowTip(); frames = 0; fpsAt = now; }
 }
 function rivalSound() { if (S.mode !== 'race' || !S.runners[1]) return null; const a = S.runners[0].car, b = S.runners[1], dx = b.car.x - a.x, dz = b.car.z - a.z, d = Math.hypot(dx, dz) || 1; return { car: b.car, ctl: b.ctl, distance: d, side: (-Math.sin(a.yaw) * dx + Math.cos(a.yaw) * dz) / d }; }
 const GREEN = [0.35, 1, 0.8], RED = [1, 0.12, 0.35]; let pathAt = 0, pathA = null, pathB = null;
@@ -397,5 +397,17 @@ addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') document
 addEventListener('resize', () => { if (S.mode === 'evolution') evoPanel(); if (S.mode === 'lab') labPanel(); });
 
 translatePage(); $('#lang').textContent = L('English', 'Português'); $('#lang').addEventListener('click', switchLang);
-enter('menu'); requestAnimationFrame(frame); document.body.classList.remove('loading');
+// Qualidade: automática, leve ou bonita. E um aviso quando o navegador não usa a placa de vídeo.
+const GFX = [[null, L('automático', 'auto')], [0, L('leve', 'light')], [2, L('bonito', 'best')]];
+let gfx = Math.max(0, GFX.findIndex((g) => g[0] === (store.read('touge.graficos')?.v ?? null)));
+function showGfx() { $('#gfx').textContent = L('Gráficos: ', 'Graphics: ') + GFX[gfx][1]; stage.setQuality(GFX[gfx][0]); }
+$('#gfx').addEventListener('click', () => { gfx = (gfx + 1) % GFX.length; store.write('touge.graficos', { v: GFX[gfx][0] }); showGfx(); if (GFX[gfx][0] === null) stage.benchmark(); });
+let warned = false;
+function slowTip() {
+  if (warned) return; warned = true; const e = $('#slowtip'); e.hidden = false;
+  e.querySelector('p').textContent = L('O jogo está lento porque este navegador parece não estar usando bem a placa de vídeo. Abra as configurações do navegador, procure por "aceleração" e ligue a aceleração por hardware. Em notebook com duas placas, escolha a de alto desempenho para o navegador em Configurações do Windows, Tela, Elementos gráficos.', 'The game is slow because this browser does not seem to be making good use of the graphics card. Open the browser settings, search for "acceleration" and turn hardware acceleration on. On laptops with two graphics cards, pick the high performance one for the browser in Windows Settings, Display, Graphics.');
+  e.querySelector('button').textContent = L('Entendi', 'Got it');
+}
+$('#slowtip button').addEventListener('click', () => { $('#slowtip').hidden = true; });
+enter('menu'); showGfx(); window.__bench = stage.benchmark(); if (/swiftshader|llvmpipe|basic render|software/i.test(stage.gpu)) { slowTip(); } startedAt = performance.now(); requestAnimationFrame(frame); document.body.classList.remove('loading');
 const start = new URLSearchParams(location.search).get('modo'); if (['brain', 'race', 'watch', 'garage', 'evolution', 'lab', 'trial', 'how'].includes(start)) enter(start);

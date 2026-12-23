@@ -243,6 +243,7 @@ export class Mesher {
     const k = [a, b, c, d].map((q) => this.vertex(q, n, col, r, u, v));
     this.i.push(k[0], k[1], k[2], k[0], k[2], k[3]);
   }
+  tri(a, b, c, col) { const e = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], f = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]; let n = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]]; const l = Math.hypot(...n) || 1; n = n.map((q) => q / l); this.i.push(this.vertex(a, n, col), this.vertex(b, n, col), this.vertex(c, n, col)); }
   // Caixa orientada: centro, eixos f (frente) e s (lado), meias medidas.
   box(o, f, s, hx, hy, hz, col, r = 0, u = 0, v = 0) {
     const at = (x, y, z) => [o[0] + f[0] * x * hx + s[0] * z * hz, o[1] + y * hy, o[2] + f[1] * x * hx + s[1] * z * hz];
@@ -261,4 +262,20 @@ export class Mesher {
     g.setIndex(this.i);
     return g;
   }
+}
+
+// Reparte uma malha grande em quadrados do mapa. A placa de vídeo só recebe os que estão na tela;
+// os vértices continuam guardados uma vez só.
+export function inPieces(geometry, material, cell = 110) {
+  const group = new THREE.Group(), p = geometry.attributes.position.array, ix = geometry.index.array, cells = new Map();
+  for (let q = 0; q < ix.length; q += 3) {
+    const a = ix[q] * 3, k = Math.floor(p[a] / cell) + ',' + Math.floor(p[a + 2] / cell);
+    if (!cells.has(k)) cells.set(k, []); cells.get(k).push(ix[q], ix[q + 1], ix[q + 2]);
+  }
+  for (const list of cells.values()) {
+    const g = new THREE.BufferGeometry(), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const n in geometry.attributes) g.setAttribute(n, geometry.attributes[n]); g.setIndex(list);
+    for (const i of list) for (let c = 0; c < 3; c++) { const v = p[i * 3 + c]; if (v < lo[c]) lo[c] = v; if (v > hi[c]) hi[c] = v; }
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2), Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 + 1); group.add(new THREE.Mesh(g, material));
+  }
+  return group;
 }

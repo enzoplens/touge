@@ -44,7 +44,7 @@ export function createSmoke(scene, uScale, max = 260) {
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('info', new THREE.BufferAttribute(info, 2)); g.setAttribute('tint', new THREE.BufferAttribute(tint, 3));
   const mesh = new THREE.Points(g, new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, uniforms: { uScale },
-    vertexShader: 'attribute vec2 info; attribute vec3 tint; varying float a; varying vec3 t; uniform float uScale; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); a = info.y * smoothstep(0.8, 3.5, -p.z); t = tint; gl_PointSize = min(info.x * uScale / max(-p.z, 0.5), 520.0); gl_Position = projectionMatrix * p; }',
+    vertexShader: 'attribute vec2 info; attribute vec3 tint; varying float a; varying vec3 t; uniform float uScale; void main() { vec4 p = modelViewMatrix * vec4(position, 1.0); a = info.y * smoothstep(0.8, 3.5, -p.z); t = tint; gl_PointSize = min(info.x * uScale / max(-p.z, 0.5), 380.0); gl_Position = projectionMatrix * p; }',
     fragmentShader: 'varying float a; varying vec3 t; void main() { vec2 q = gl_PointCoord - 0.5; float r = length(q) * 2.0; float m = smoothstep(1.0, 0.0, r); gl_FragColor = vec4(t, m * m * a); }',
   }));
   mesh.frustumCulled = false; mesh.renderOrder = 6; scene.add(mesh);
