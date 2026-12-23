@@ -58,13 +58,18 @@ export function gapChart(canvas, gaps) {
 export { css, genColor };
 
 // A estrada vista de cima, pintada com o valor de uma peça da rede em cada ponto da volta.
-export function heatRoad(canvas, track, rows, get, here) {
+export function heatRoad(canvas, track, rows, id, get, here) {
   const { g, W, H } = prep(canvas); if (!W || !rows.length) return;
   let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (let i = 0; i < track.n; i += 5) { a = Math.min(a, track.x[i]); b = Math.max(b, track.x[i]); c = Math.min(c, track.z[i]); d = Math.max(d, track.z[i]); }
   const turn = (d - c > b - a) !== (H > W), w = turn ? d - c : b - a, h = turn ? b - a : d - c, k = Math.min((W - 24) / w, (H - 24) / h), ox = (W - w * k) / 2, oy = (H - h * k) / 2, P = (x, z) => (turn ? [ox + (z - c) * k, oy + (b - x) * k] : [ox + (x - a) * k, oy + (z - c) * k]);
+  // A pintura da volta só muda com a peça ou a rede; o resto do tempo só o ponto branco anda.
+  const m0 = canvas._memo, fresh = !m0 || m0.rows !== rows || m0.id !== id || m0.W !== canvas.width || m0.H !== canvas.height;
+  if (fresh) {
   g.lineCap = 'round'; g.lineWidth = 10; g.strokeStyle = '#191737'; g.beginPath(); for (let i = 0; i < track.n; i += 4) g.lineTo(...P(track.x[i], track.z[i])); g.stroke();
   g.lineWidth = 6; let last = P(rows[0].x, rows[0].z);
   for (let i = 2; i < rows.length; i += 2) { const p = P(rows[i].x, rows[i].z), v = Math.max(-1, Math.min(1, get(rows[i]))), m = Math.abs(v); g.strokeStyle = v >= 0 ? `rgba(143,246,234,${0.08 + m * 0.92})` : `rgba(177,140,255,${0.08 + m * 0.92})`; g.beginPath(); g.moveTo(...last); g.lineTo(...p); g.stroke(); last = p; }
+    const copy = document.createElement('canvas'); copy.width = canvas.width; copy.height = canvas.height; copy.getContext('2d').drawImage(canvas, 0, 0); canvas._memo = { rows, id, W: canvas.width, H: canvas.height, copy };
+  } else g.drawImage(m0.copy, 0, 0, W, H);
   const q = P(here.x, here.z); g.fillStyle = '#fff'; g.strokeStyle = '#06060f'; g.lineWidth = 2; g.beginPath(); g.arc(q[0], q[1], 6, 0, 7); g.fill(); g.stroke();
 }
 

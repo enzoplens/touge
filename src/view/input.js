@@ -4,8 +4,11 @@ export function createInput(root) {
   const actions = {};
   const bound = new Set(['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space']);
   addEventListener('keydown', (e) => {
-    if (e.target.matches?.('input, textarea') && !bound.has(e.code)) return;
-    if (bound.has(e.code)) e.preventDefault();
+    // Fora da direção, setas e espaço continuam servindo a botões, listas e controles deslizantes.
+    const driving = /race|trial/.test(document.body.dataset.mode) && !document.querySelector('.sheet:not([hidden])');
+    if (e.target.matches?.('input, select, button') && !driving) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (bound.has(e.code) && driving) e.preventDefault();
     if (!e.repeat) actions[e.code]?.();
     keys.add(e.code);
   });

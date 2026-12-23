@@ -156,7 +156,7 @@ function showDetail() {
 function lens(st) {
   const n = net.selected ?? { t: 'o', k: net.output }; S.lapRec ??= recordLap(S.weights, offParts().length ? { ...S.mask, inOff: S.mask.inOff.slice(), hidOff: S.mask.hidOff.slice() } : null, S.track);
   const key = n.t, k = n.k, car = S.paused && S.hist[S.cursor] ? S.hist[S.cursor].car : S.runners[0].car, name = n.t === 'i' ? SENSORS[k].name : n.t === 'h' ? `Neurônio ${k + 1}` : OUTPUTS[k].name;
-  heatRoad($('#heat'), S.track, S.lapRec.rows, (r) => r[key][k], car); $('#heat-note').textContent = `${name} ao longo da volta. Verde: positivo. Violeta: negativo. Escuro: perto de zero.`;
+  heatRoad($('#heat'), S.track, S.lapRec.rows, key + k, (r) => r[key][k], car); $('#heat-note').textContent = `${name} ao longo da volta. Verde: positivo. Violeta: negativo. Escuro: perto de zero.`;
   const sensor = n.t === 'i'; $('#resp').hidden = $('#resp-note').hidden = !sensor; if (!sensor) return;
   const wide = k < 7 ? [0, 1] : k < 12 ? [-1.2, 1.2] : k === 12 ? [0, 1.6] : [-1.2, 1.2]; responseCurve($('#resp'), response(S.weights, st.x, k, ...wide), net.output, st.x[k], SENSORS[k].short);
   $('#resp-note').textContent = `Se só este sensor mudasse agora, o comando ${OUTPUTS[net.output].name.toLowerCase()} seguiria esta curva. O ponto é o momento atual.`;
@@ -285,7 +285,7 @@ const keepMine = () => saveMyBrain(lab.evo.mean, { gen: lab.evo.gen, seed: lab.e
 $('#l-open').addEventListener('click', () => { keepMine(); enter('brain', { value: 'minha', weights: Float64Array.from(lab.evo.mean) }); }); $('#l-race').addEventListener('click', () => { keepMine(); enter('race', { rival: 'minha' }); });
 
 // ---- Quadro a quadro --------------------------------------------------------------------------
-let last = performance.now(), frames = 0, fpsAt = last, uiAt = 0, capAt = 0;
+let last = performance.now(), frames = 0, fpsAt = last, uiAt = 0, capAt = 0, netAt = 0;
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now; if (document.hidden) return;
   if (S.phase === 'count') { S.wait -= dt; const n = Math.ceil(S.wait); $('#count').textContent = n > 0 && n <= 3 ? n : ''; if (S.wait <= 0) { S.phase = 'run'; S.go = 0.8; $('#count').textContent = 'Vai'; } }
@@ -323,7 +323,7 @@ function hud(now) {
     sense(a.car, S.track, advice.x); const y = forward(T.final.weights, advice); mini.draw(advice);
     if (now - capAt > 200 && (capAt = now)) $('#mini figcaption').textContent = `No seu lugar ela faria: volante ${Math.abs(y[0]) < 0.06 ? 'reto' : `${num(Math.abs(y[0]) * 100, 0)}% para a ${y[0] > 0 ? 'direita' : 'esquerda'}`}, ${y[2] > 0.05 ? `freio ${num(y[2] * 100, 0)}%` : `gás ${num(Math.max(0, y[1]) * 100, 0)}%`}${y[3] > 0.5 ? ', freio de mão' : ''}.`;
   } else if (S.mode === 'menu' || document.body.classList.contains('showbrain')) { const r = S.runners[S.mode === 'race' ? 1 : 0], st = r.drive.state; mini.draw(st); if (now - capAt > 200 && (capAt = now)) { const y = st.y; $('#mini figcaption').textContent = `Rede real, agora: volante ${num(Math.abs(y[0]) * 100, 0)}% para a ${y[0] > 0 ? 'direita' : 'esquerda'}, gás ${num(Math.max(0, y[1]) * 100, 0)}%, freio ${num(Math.max(0, y[2]) * 100, 0)}%${y[3] > 0.5 ? ', freio de mão puxado' : ''}.`; } }
-  if (S.mode === 'brain') { const st = liveState(); net.draw(st, S.mask); }
+  if (S.mode === 'brain') { if (now - netAt > 30) { netAt = now; net.draw(liveState(), S.mask); } }
   if (S.mode === 'evolution' || S.mode === 'lab') $$('#labels span').forEach((e, i) => { const c = S.runners[i].view, [x, y, z] = stage.project(c.x, c.y + 1.75, c.z); e.style.display = z < 1 ? '' : 'none'; e.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`; });
   if (now - uiAt < 110) return; uiAt = now;
   { const d = playing && a.slide, e = $('#slide'); e.textContent = d ? (d.now > 8 ? `${num(d.now, 0)} m de lado, ${num(Math.abs(a.car.beta) * 57.3, 0)}°` : d.note > 0 ? `Deriva de ${num(d.last, 0)} m` : '') : ''; e.classList.toggle('kept', !!d && d.now <= 8); }

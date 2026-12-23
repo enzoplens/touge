@@ -34,7 +34,7 @@ export function createBrainView(canvas, { onSelect, compact = false } = {}) {
   function draw(state, mask) {
     if (!w) return; layout(); last = state;
     attribute(w, state.x, profile.mean, pull, mask?.hidOff, mask?.hidMean);
-    for (let i = 0; i < pull.length; i++) smooth[i] += (pull[i] - smooth[i]) * 0.25;
+    for (let i = 0; i < pull.length; i++) smooth[i] += (pull[i] - smooth[i]) * 0.5;
     for (const n of nodes) if (n.t === 'h') n.k = order[n.q];
     g.setTransform(R, 0, 0, R, 0, 0); g.clearRect(0, 0, W, H);
     const inp = nodes.slice(0, N_IN), hid = nodes.slice(N_IN, N_IN + N_HID), out = nodes.slice(N_IN + N_HID), pick = hover ?? selected, focus = pick && mask && (pick.t === 'i' ? mask.inOff[pick.k] : pick.t === 'h' && mask.hidOff[pick.k]) ? null : pick;
