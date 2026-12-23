@@ -15,7 +15,7 @@ const final = bestOf(main), weights = net(final);
 
 const rate = (w, linear, driver) => { const t = exam(w, linear, TEST, driver), s = exam(w, linear, ['serra'], driver)[0]; return { test: r3(summary(t)), serra: r3({ finished: s.finished, time: s.time, hits: s.hits, drift: s.drift, angle: s.angle, s: s.s }) }; };
 const table = [{ id: 'final', name: 'Rede evoluída', gens: main.cfg.generations, ...rate(weights, false) }, { id: 'regras', name: 'Piloto de regras feito à mão', ...rate(null, false, ruleDriver()) }];
-for (const [id, run, name] of [['semente2', 'semente-2', 'Rede evoluída, metade do treino'], ['semderiva', 'sem-deriva', 'Mesmo treino, sem prêmio por deriva'], ['linear', 'linear', 'Mesmo treino, sem neurônios (linear)'], ['aleatoria', 'aleatoria', 'Busca aleatória, mesmas corridas']]) {
+for (const [id, run, name] of [['semente2', 'semente-2', 'Rede evoluída, treino curto'], ['semderiva', 'sem-deriva', 'Treino curto, sem prêmio por deriva'], ['linear', 'linear', 'Treino curto, rede linear'], ['aleatoria', 'aleatoria', 'Busca aleatória, mesmas corridas do treino curto']]) {
   const q = load(run); if (q) table.push({ id, name, gens: q.cfg.generations, ...rate(net(bestOf(q)), q.cfg.linear) });
 }
 const seeds = [main, load('semente-2'), load('semente-3')].filter(Boolean).map((q) => ({ seed: q.seed, chosen: q.chosen, gens: q.cfg.generations, val: q.checkpoints.map((c) => [c.gen, c.val.speed, c.val.hitsPerKm]), ...rate(net(bestOf(q)), false) }));
@@ -40,7 +40,7 @@ const p = profileNet(weights), roads = TEST.slice(0, 8), lapAll = (mask) => summ
 const ablation = SENSORS.map((s, i) => { const m = newMask(p); m.inOff[i] = 1; return { id: s.id, name: s.name, ...r3(lapAll(m)) }; });
 // A Lenda da Serra: rede treinada na própria pista do jogo. Fica fora da tabela de generalização.
 // Vale a volta limpa mais rápida entre todas as linhagens.
-const lines = ['lenda', 'torneio-1', 'rapida', 'longa', 'longa-2', 'torneio-2', 'torneio-3', 'torneio-4'], tries = lines.map(load).filter((q) => q?.best?.w), L = tries.reduce((a, b) => (!a || b.best.time < a.best.time ? b : a), null);
+const lines = ['lenda', 'torneio-1', 'rapida', 'longa', 'longa-2', 'longa-3', 'torneio-2', 'torneio-3', 'torneio-4'], tries = lines.map(load).filter((q) => q?.best?.w), L = tries.reduce((a, b) => (!a || b.best.time < a.best.time ? b : a), null);
 const lapsOf = (q) => q.laps ?? (q.curve.length - 1) * q.cfg.pairs * 2 * (q.cfg.home === true ? 2 : 1), story2 = []; let run = 0, record = 1e9;
 for (const q of tries) { const steps = q.log ? q.log.map((x) => [x.laps, x.best]) : q.curve.filter((_, i) => i % 5 === 0).map((c) => [lapsOf(q) * c[0] / (q.curve.length - 1), c[1] || 1e9]); for (const [n, t] of steps) { if (t < record) { record = t; story2.push([Math.round(run + n), +t.toFixed(2)]); } } run += lapsOf(q); }
 if (story2.length) story2.push([Math.round(run), +record.toFixed(2)]); let champion = null;

@@ -4,7 +4,7 @@
 import fs from 'node:fs';
 import { createEvolution, CONFIG } from '../src/ai/evolve.js';
 import { createPool } from './pool.mjs';
-import { exam, summary, VALIDATION } from './exam.mjs';
+import { summary, choose, VALIDATION } from './exam.mjs';
 
 const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i < 0 ? d : process.argv[i + 1]; };
 const name = arg('name', 'principal'), seed = +arg('seed', 1);
@@ -39,8 +39,7 @@ for (let g = 0; g <= cfg.generations; g++) {
     const q = evo.tell(scores); curve.push([+q.best.toFixed(2), +q.median.toFixed(2), +q.worst.toFixed(2)]);
   }
 }
-const score = (c) => c.val.speed * c.val.finished - c.val.hitsPerKm * 2;
-const chosen = checkpoints.reduce((a, b) => (score(b) >= score(a) ? b : a));
+const chosen = choose(checkpoints);
 fs.writeFileSync(new URL('run.json', dir), JSON.stringify({ name, seed, mode, cfg, seconds: Math.round((Date.now() - t0) / 1000), episodes: cfg.generations * evo.size * cfg.roads, chosen: chosen.gen, curve, checkpoints }));
 console.log(`${name}: escolhida a geração ${chosen.gen}`, chosen.val);
 pool.close();

@@ -19,5 +19,12 @@ export function exam(weights, linear = false, roads = VALIDATION, driver = null)
 }
 export function summary(laps) {
   const n = laps.length, done = laps.filter((q) => q.finished), sum = (k) => laps.reduce((a, q) => a + q[k], 0);
-  return { finished: done.length / n, speed: laps.reduce((a, q) => a + (q.s - 14), 0) / sum('time') * 3.6, hitsPerKm: sum('hits') / (sum('s') / 1000), driftPct: sum('drift') / sum('time') * 100 };
+  return { finished: done.length / n, speed: laps.reduce((a, q) => a + (q.s - 14), 0) / sum('time') * 3.6, hitsPerKm: sum('hits') / Math.max(0.05, sum('s') / 1000), driftPct: sum('drift') / sum('time') * 100 };
+}
+
+// Geração escolhida pela validação: velocidade, vezes a fração de estradas completadas, menos batidas.
+// Quem anda para trás não concorre (distância negativa virava "batidas negativas" e dava ponto).
+export function choose(checkpoints) {
+  const score = (c) => (c.val.speed > 0 ? c.val.speed * c.val.finished - Math.max(0, c.val.hitsPerKm) * 2 : -1e9);
+  return checkpoints.reduce((a, b) => (score(b) >= score(a) ? b : a));
 }

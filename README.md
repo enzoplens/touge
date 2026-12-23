@@ -37,7 +37,7 @@ Os sensores são sete distâncias até o guard-rail (até 60 m), a curvatura da 
 
 O método é uma [estratégia evolutiva](https://arxiv.org/abs/1703.03864) com amostragem espelhada, notas trocadas por posição no ranking e Adam. Foi escolhido porque o freio de mão liga e desliga e as batidas são bruscas, o que atrapalha métodos que dependem de derivadas; porque é simples de repetir com exatidão; e porque cada geração deixa um retrato limpo para mostrar.
 
-A nota de uma corrida é a distância até acabar o tempo ou até a primeira batida, mais um prêmio por metro feito de lado dentro de curva. **O prêmio por deriva é uma escolha de projeto.** Sem ele, o drift quase não aparece, como mostra a comparação abaixo. O que a rede descobriu foi como fazer.
+A nota de uma corrida é a distância até acabar o tempo ou até a primeira batida, mais um prêmio por metro feito de lado dentro de curva. **O prêmio por deriva é uma escolha de projeto.** Sem ele, o drift não aparece, como mostra a comparação abaixo. O que a rede descobriu foi como fazer.
 
 Treino, escolha e prova usam estradas diferentes:
 
@@ -51,11 +51,20 @@ Treino, escolha e prova usam estradas diferentes:
 
 <!-- resultados -->
 
-O piloto de regras lê o mapa inteiro, metro a metro, e calcula a velocidade de cada curva. As outras linhas treinaram com o mesmo código. A busca aleatória gasta o mesmo número de corridas, mas sorteia redes sem aprender com as anteriores.
+| Quem dirige | Gerações | Chegou | Média | Batidas por km | Tempo de lado | Serra |
+| --- | --- | --- | --- | --- | --- | --- |
+| Rede evoluída | 700 | 100% | 68,8 km/h | 0,36 | 19,8% | 2:07,02, 0 batidas |
+| Piloto de regras feito à mão | não treina | 100% | 71,7 km/h | 0,04 | 1,8% | 2:05,14, 0 batidas |
+| Rede evoluída, treino curto | 300 | 94% | 58,4 km/h | 1,17 | 8,2% | 2:29,09, 1 batida |
+| Treino curto, sem prêmio por deriva | 300 | 100% | 63,2 km/h | 0,48 | 0,0% | 2:21,60, 2 batidas |
+| Treino curto, rede linear | 300 | 100% | 65,5 km/h | 1,71 | 16,1% | 2:14,24, 1 batida |
+| Busca aleatória, mesmas corridas do treino curto | 300 | 0% | 30,3 km/h | 13,84 | 1,2% | parou a 385 m |
+
+O piloto de regras lê o mapa inteiro, metro a metro, e calcula a velocidade de cada curva. As linhas de treino curto usam o mesmo código, 300 gerações e uma semente cada. Entre elas não há vencedor claro: com esse orçamento, outra semente da mesma rede chegou a 67,2 km/h, então a sorte do sorteio pesa mais que a diferença entre as variantes. O que a tabela sustenta é que a busca aleatória, com as mesmas corridas, não completa nenhuma estrada, e que o piloto de regras ainda ganha da rede geral.
 
 ### A Lenda da Serra
 
-A rival mais rápida é um caso à parte e não entra na tabela. Ela parte da rede final, perde o prêmio por deriva e treina na própria serra, com a nota virando tempo de volta. Depois, dez famílias nascidas dela disputam um torneio: a cada rodada as quatro piores saem e entram três descendentes das melhores e uma média das três primeiras. O carro é igual ao do jogador; a vantagem é ter decorado a pista. O tempo dela não mede generalização, e nada garante que seja a volta ideal.
+A rival mais rápida é um caso à parte e não entra na tabela. Ela parte da rede final, perde o prêmio por deriva e treina na própria serra, com a nota virando tempo de volta. Depois, dez famílias nascidas dela disputam um torneio: a cada rodada as quatro piores saem e entram três descendentes das melhores e uma média das três primeiras. A vencedora segue em rodadas longas, com até 256 cópias por geração. O carro é igual ao do jogador; a vantagem é ter decorado a pista. O tempo dela não mede generalização, e nada garante que seja a volta ideal.
 
 ### Explicações
 
