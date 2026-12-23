@@ -15,6 +15,11 @@ test('a rede final refaz na serra exatamente o tempo publicado', () => {
   assert.equal(+lap.time.toFixed(2), c.serra.time); assert.equal(lap.hits, c.serra.hits); assert.ok(lap.finished);
 });
 
+test('a Lenda da Serra refaz o tempo publicado, sem bater, e é a mais rápida', { skip: !D.champion }, () => {
+  const lap = exam(Float64Array.from(unpack(D.champion)), false, ['serra'])[0];
+  assert.equal(+lap.time.toFixed(2), D.champion.time); assert.equal(lap.hits, 0); assert.ok(lap.time < D.levels.at(-1).time);
+});
+
 test('os níveis da corrida são gerações reais e vão do mais lento ao mais rápido', () => {
   for (const l of D.levels) assert.equal(D.checkpoints.find((q) => q.gen === l.gen).serra.time, l.time);
   for (let i = 1; i < D.levels.length; i++) assert.ok(D.levels[i].time < D.levels[i - 1].time);

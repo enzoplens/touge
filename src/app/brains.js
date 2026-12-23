@@ -14,6 +14,7 @@ export async function loadTraining() {
   d.checkpoints.forEach((c) => { c.weights = unpack(c.w); });
   d.at = (gen) => d.checkpoints.reduce((a, b) => (Math.abs(b.gen - gen) < Math.abs(a.gen - gen) ? b : a));
   d.final = d.at(d.chosen);
+  if (d.champion) d.champion.weights = unpack(d.champion.w);
   return d;
 }
 const read = (k) => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };

@@ -11,6 +11,7 @@ import { castRay, RAY_ANGLES, RAY_MAX, NOTE_AT } from '../ai/sensors.js';
 const FIELDS = ['x', 'y', 'z', 'yaw', 'delta', 'ax', 'ay', 'wf', 'wr', 'vx', 'vy'];
 export const PAINT = {
   player: { paint: [0.50, 0.50, 0.60], lower: [0.030, 0.028, 0.045], stripe: [0.30, 0.10, 0.85] },
+  legend: { paint: [0.030, 0.018, 0.055], lower: [0.012, 0.010, 0.018], stripe: [1.0, 0.10, 0.42] },
   rival: { paint: [0.055, 0.075, 0.090], lower: [0.016, 0.018, 0.022], stripe: [0.10, 0.75, 0.66] },
 };
 export const paintOf = (rgb) => ({ paint: rgb.map((c) => c * 0.62), lower: [0.02, 0.02, 0.03], stripe: rgb });

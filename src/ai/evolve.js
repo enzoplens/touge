@@ -6,7 +6,7 @@
 // O mesmo arquivo roda no treino em Node e no laboratório dentro do navegador.
 import { pow } from '../sim/dmath.js';
 import { rng, mix } from '../sim/random.js';
-import { buildTrack } from '../sim/track.js';
+import { buildTrack, SERRA } from '../sim/track.js';
 import { randomRoad } from '../sim/roads.js';
 import { createCar, placeCar, stepCar, DT } from '../sim/car.js';
 import { neuralDriver } from './driver.js';
@@ -18,6 +18,8 @@ export const CONFIG = Object.freeze({
   // Nota: metros percorridos até o tempo acabar ou até a primeira batida, mais um prêmio por metro
   // feito de lado dentro de curva. Não há castigo: quem bate só deixa de ganhar o resto.
   drift: 2.5,
+  // Especialista: além das estradas sorteadas, corre a serra inteira e a nota vira tempo de volta.
+  home: false,
   linear: false, // verdadeiro só na comparação: tira a não linearidade dos neurônios
 });
 
@@ -54,6 +56,16 @@ export function episode(weights, roadSeed, startSeed, cfg = CONFIG) {
   return (meters + bonus) * scale;
 }
 
+// Volta completa na serra, das duas posições de largada do jogo. Bater encerra a volta.
+let serra = null;
+export function homeLap(weights, d) {
+  serra ??= buildTrack(SERRA); placeCar(car, serra, serra.startS, d);
+  const drive = neuralDriver(weights); let t = 0;
+  while (t < 150 / DT && car.loc.s < serra.finishS) { stepCar(car, drive(car, serra), serra); t++; if (car.hit > 0.3 || (t > 600 && car.vx < 1)) return { time: 0, score: car.loc.s }; }
+  const time = t * DT; return car.loc.s < serra.finishS ? { time: 0, score: car.loc.s } : { time, score: serra.finishS + (135 - time) * 40 };
+}
+export const homeScore = (w) => { const a = homeLap(w, 0), b = homeLap(w, -1.9); return { score: a.score + b.score, time: a.time && b.time ? Math.max(a.time, b.time) : 0 }; };
+
 export function mutate(mean, genSeed, pair, sign, sigma, out) {
   const r = rng(mix(genSeed, pair + 1));
   for (let i = 0; i < N_PARAMS; i++) out[i] = mean[i] + sign * sigma * r.normal();
@@ -77,13 +89,15 @@ export function evaluate(mean, cfg, seed, gen, from, to) {
   for (let m = from; m < to; m++) {
     mutate(mean, gs, m >> 1, m & 1 ? -1 : 1, sigma, scratch);
     let f = 0; for (const [a, b] of les) f += episode(scratch, a, b, cfg);
-    out.push(f / les.length);
+    f /= les.length;
+    if (cfg.home) f += homeScore(scratch).score / 4;
+    out.push(f);
   }
   return out;
 }
 
-export function createEvolution(cfg = CONFIG, seed = 1) {
-  const mean = initWeights(mix(seed, 4242)), m1 = new Float64Array(N_PARAMS), m2 = new Float64Array(N_PARAMS);
+export function createEvolution(cfg = CONFIG, seed = 1, from = null) {
+  const mean = from ? Float64Array.from(from) : initWeights(mix(seed, 4242)), m1 = new Float64Array(N_PARAMS), m2 = new Float64Array(N_PARAMS);
   const evo = {
     cfg, seed, gen: 0, mean,
     size: cfg.pairs * 2,

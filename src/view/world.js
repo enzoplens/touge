@@ -45,9 +45,10 @@ export function buildWorld(parent, track) {
     const u = Math.min(cw - 1.001, Math.max(0, (x - ax) / C)), v = Math.min(ch - 1.001, Math.max(0, (z - az) / C)), a = Math.floor(u), b = Math.floor(v), f = u - a, g = v - b, q = a * ch + b;
     return coarse[q] * (1 - f) * (1 - g) + coarse[q + ch] * f * (1 - g) + coarse[q + 1] * (1 - f) * g + coarse[q + ch + 1] * f * g;
   };
+  const CLEAR = track.wall + 3.6;
   function ground(x, z) {
     const natural = hill(x, z) + (noise2(x * 0.012, z * 0.012) - 0.5) * 22 + (noise2(x * 0.05, z * 0.05) - 0.5) * 7;
-    let near = 1e9, w = 0, h = 0;
+    let near = 1e9, w = 0, h = 0, cap = 1e9;
     const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
     for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
       const list = cells.get((ci + a) + ',' + (cj + b));
@@ -55,13 +56,16 @@ export function buildWorld(parent, track) {
       for (const i of list) {
         const dx = x - track.x[i], dz = z - track.z[i], d2 = dx * dx + dz * dz;
         if (d2 < near) near = d2;
+        // Teto: o chão nunca passa de cada trecho de pista por perto. A média sozinha falhava nos
+        // grampos, onde a perna de cima puxava o terreno para dentro da de baixo.
+        if (d2 < 900) { const r = Math.sqrt(d2), c = track.y[i] - 0.5 + (r > CLEAR ? (r - CLEAR) * 2.2 : 0); if (c < cap) cap = c; }
         const q = 1 / (d2 * d2 + 1); w += q; h += q * track.y[i];
       }
     }
     if (w === 0) return { y: natural, near: 1e3 };
     near = Math.sqrt(near);
     const flat = h / w - 0.5 - step(5.5, 9, near) * 0.3;
-    return { y: flat + (natural - flat) * step(7.5, 44, near), near };
+    return { y: Math.min(cap, flat + (natural - flat) * step(7.5, 44, near)), near };
   }
 
   // Postes: um a cada 46 m, sempre do lado de fora da curva; alguns apagados, como na vida real.
@@ -120,7 +124,7 @@ export function buildWorld(parent, track) {
         for (const [h0, o0, h1, o1] of [[0.44, 0.0, 0.52, -0.07], [0.52, -0.07, 0.60, 0.0], [0.60, 0.0, 0.68, -0.07], [0.68, -0.07, 0.77, 0.0]])
           built.quad(at(i, w + side * o0, h0), at(j, w + side * o0, h0), at(j, w + side * o1, h1), at(i, w + side * o1, h1), steel, 0.05);
         if (i % 4 === 0) built.box(at(i, w + side * 0.12, 0.3), [track.tx[i], track.tz[i]], [-track.tz[i], track.tx[i]], 0.05, 0.5, 0.06, [0.3, 0.31, 0.34]);
-        built.quad(at(i, w, 0), at(j, w, 0), at(j, w + side * 2.6, -2.4), at(i, w + side * 2.6, -2.4), [0.05, 0.06, 0.06]);
+        built.quad(at(i, w, 0), at(j, w, 0), at(j, w + side * 3, -5), at(i, w + side * 3, -5), [0.05, 0.06, 0.06]);
       }
       // Olhos-de-gato: brancos à esquerda, vermelhos à direita.
       if (i % 8 === 0) built.box(at(i, w - side * 0.03, wall ? 0.9 : 0.88), [track.tx[i], track.tz[i]], [-track.tz[i], track.tx[i]], 0.035, 0.07, 0.05, [0.3, 0.3, 0.3], side < 0 ? 1.3 : 0.9);
@@ -170,10 +174,24 @@ export function buildWorld(parent, track) {
   const land = new Mesher(lightAt), heights = new Float32Array((nx + 1) * (nz + 1)), dists = new Float32Array(heights.length);
   for (let a = 0; a <= nx; a++) for (let b = 0; b <= nz; b++) { const q = ground(ax + a * G, az + b * G); heights[a * (nz + 1) + b] = q.y; dists[a * (nz + 1) + b] = q.near; }
   const H = (a, b) => heights[Math.min(nx, Math.max(0, a)) * (nz + 1) + Math.min(nz, Math.max(0, b))];
-  for (let a = 0; a <= nx; a++) for (let b = 0; b <= nz; b++) {
-    const n = [H(a - 1, b) - H(a + 1, b), 2 * G, H(a, b - 1) - H(a, b + 1)], l = Math.hypot(...n), t = 0.7 + 0.6 * hash2(a, b);
-    land.vertex([ax + a * G, H(a, b), az + b * G], n.map((q) => q / l), [0.030 * t, 0.046 * t, 0.042 * t]);
-    if (a && b) { const p = (a - 1) * (nz + 1) + b - 1, q = p + nz + 1; land.i.push(p, p + 1, q + 1, p, q + 1, q); }
+  // Perto da pista cada célula vira 3 x 3, para o relevo acompanhar o corte da estrada. Nas bordas
+  // com células grossas a altura é interpolada, para não abrir fresta.
+  const D = (a, b) => dists[a * (nz + 1) + b], fine = new Uint8Array(nx * nz), isFine = (a, b) => a >= 0 && b >= 0 && a < nx && b < nz && fine[a * nz + b] === 1;
+  for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) fine[a * nz + b] = Math.min(D(a, b), D(a + 1, b), D(a, b + 1), D(a + 1, b + 1)) < 24 ? 1 : 0;
+  const ids = new Map(), N = 3, tone = (a, b) => 0.7 + 0.6 * hash2(a, b);
+  const slope = (a, b) => { const n = [H(a - 1, b) - H(a + 1, b), 2 * G, H(a, b - 1) - H(a, b + 1)], l = Math.hypot(...n); return n.map((q) => q / l); };
+  const put = (u, v) => {
+    const key = u * 100003 + v; if (ids.has(key)) return ids.get(key);
+    const a = Math.floor(u / N), b = Math.floor(v / N), p = u - a * N, q = v - b * N; let y;
+    if (!p && !q) y = H(a, b);
+    else if (!q && !(isFine(a, b) && isFine(a, b - 1))) y = H(a, b) + (H(a + 1, b) - H(a, b)) * p / N;
+    else if (!p && !(isFine(a, b) && isFine(a - 1, b))) y = H(a, b) + (H(a, b + 1) - H(a, b)) * q / N;
+    else y = ground(ax + u * G / N, az + v * G / N).y;
+    const t = tone(a, b), id = land.vertex([ax + u * G / N, y, az + v * G / N], slope(Math.min(nx, Math.round(u / N)), Math.min(nz, Math.round(v / N))), [0.030 * t, 0.046 * t, 0.042 * t]); ids.set(key, id); return id;
+  };
+  for (let a = 0; a < nx; a++) for (let b = 0; b < nz; b++) {
+    const k = isFine(a, b) ? 1 : N;
+    for (let u = a * N; u < (a + 1) * N; u += k) for (let v = b * N; v < (b + 1) * N; v += k) { const p = put(u, v), q = put(u + k, v), r = put(u + k, v + k), t = put(u, v + k); land.i.push(p, t, r, p, r, q); }
   }
   scene.add(new THREE.Mesh(land.geometry(), nightMaterial()));
 

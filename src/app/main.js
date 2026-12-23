@@ -99,7 +99,7 @@ function enterHow() { if (!S.runners.length) enterMenu(); writeHow($('#how'), T,
 
 // Cérebro ---------------------------------------------------------------------------------------
 const custom = () => { const m = myBrain(); return m && { value: 'minha', label: `a minha (geração ${m.gen})`, weights: m.weights }; };
-function brainChoices() { const own = custom(), list = T.checkpoints.filter((c) => [0, 1, 2, 3, 5, 8, 12, 16, 20].includes(c.gen) || c.gen % 50 === 0 || c === T.final || T.levels.some((l) => l.gen === c.gen)).map((c) => ({ value: String(c.gen), label: `${c.gen}${c === T.final ? ' (final)' : ''}`, weights: c.weights })); return own ? [own, ...list] : list; }
+function brainChoices() { const own = custom(), list = T.checkpoints.filter((c) => [0, 1, 2, 3, 5, 8, 12, 16, 20].includes(c.gen) || c.gen % 50 === 0 || c === T.final || T.levels.some((l) => l.gen === c.gen)).map((c) => ({ value: String(c.gen), label: `${c.gen}${c === T.final ? ' (final)' : ''}`, weights: c.weights })); if (T.champion) list.push({ value: 'lenda', label: 'Lenda da Serra', weights: T.champion.weights }); return own ? [own, ...list] : list; }
 let brainRoad = 'serra';
 function enterBrain({ weights, value } = {}) {
   const choices = brainChoices(), pick = value ?? String(T.final.gen);
@@ -196,13 +196,14 @@ $('#b-tour').addEventListener('click', () => tour(0)); $('#tour [data-next]').ad
 
 // Corrida ---------------------------------------------------------------------------------------
 let raceRoad = 'serra', rivalKey = null;
-function rivals() { const own = custom(), list = T.levels.map((l) => ({ key: 'g' + l.gen, name: l.name, note: `Geração ${l.gen}. ${l.note}`, time: l.time, weights: T.at(l.gen).weights, gen: l.gen })); if (own) list.push({ key: 'minha', name: 'A minha IA', note: `Geração ${myBrain().gen} do seu laboratório`, weights: own.weights }); return list; }
+function rivals() { const own = custom(), list = T.levels.map((l) => ({ key: 'g' + l.gen, name: l.name, note: `Geração ${l.gen}. ${l.note}`, time: l.time, weights: T.at(l.gen).weights, gen: l.gen })); if (T.champion && raceRoad === 'serra') list.push({ key: 'lenda', name: 'Lenda da Serra', note: 'A volta mais rápida que a IA já conseguiu. Treinou só velocidade, nesta serra, até conhecer cada curva.', time: T.champion.time, weights: T.champion.weights }); if (own) list.push({ key: 'minha', name: 'A minha IA', note: `Geração ${myBrain().gen} do seu laboratório`, weights: own.weights }); return list; }
 function raceSetup({ rival, go } = {}) {
   const list = rivals(); rivalKey = rival ?? rivalKey ?? list[1].key; if (!list.some((q) => q.key === rivalKey)) rivalKey = list[1].key;
   if (go) return raceStart();
+  // Com a estrada trocada, a Lenda sai da lista: ela só decorou a serra.
   useTrack(road(raceRoad)); S.view = 'cinema'; setRunners([aiRunner(list.find((q) => q.key === rivalKey).weights)]);
   const e = $('#setup'); e.hidden = false; document.body.classList.add('picking');
-  e.innerHTML = `<h2>Escolha a rival</h2><p>São a mesma rede em momentos diferentes do treino. O carro, o motor e a aderência são iguais aos seus; ninguém ganha tempo escondido.</p><div class="rivals">${list.map((q) => `<button type="button" data-rival="${q.key}" aria-pressed="${q.key === rivalKey}"><b>${q.name}</b><span>${q.note}${(store.read('touge.vitorias') ?? {})[q.key] ? ' Você já ganhou dela.' : ''}</span><em>${q.time ? clock(q.time) : ''}</em></button>`).join('')}</div>
+  e.innerHTML = `<h2>Escolha a rival</h2><p>As quatro primeiras são a mesma rede em momentos diferentes do treino. A Lenda treinou mais, só para baixar o tempo. O carro, o motor e a aderência são iguais aos seus; ninguém ganha tempo escondido.</p><div class="rivals">${list.map((q) => `<button type="button" data-rival="${q.key}" aria-pressed="${q.key === rivalKey}"><b>${q.name}</b><span>${q.note}${(store.read('touge.vitorias') ?? {})[q.key] ? ' Você já ganhou dela.' : ''}</span><em>${q.time ? clock(q.time) : ''}</em></button>`).join('')}</div>
   <div class="row"><label>Estrada <select id="r-road"><option value="serra">Serra</option>${[3, 8, 21, 34, 55].map((n) => `<option value="${n}">Sorteada ${n}</option>`).join('')}<option value="nova">Sortear outra</option></select></label></div><div class="row"><button type="button" class="main" data-start>Correr</button><button type="button" data-back>Voltar</button></div>`;
   const sel = e.querySelector('#r-road'); if (![...sel.options].some((o) => o.value === String(raceRoad))) sel.add(new Option(`Sorteada ${raceRoad}`, raceRoad)); sel.value = raceRoad;
   sel.addEventListener('change', () => { raceRoad = sel.value === 'nova' ? 100 + Math.floor(Math.random() * 9000) : sel.value; raceSetup(); });
@@ -211,7 +212,7 @@ function raceSetup({ rival, go } = {}) {
 }
 function raceStart() {
   $('#setup').hidden = $('#result').hidden = true; document.body.classList.remove('picking'); useTrack(road(raceRoad)); S.view = 'chase'; S.focus = 0; const r = rivals().find((q) => q.key === rivalKey);
-  const you = runner('você', human, { paint: PAINT.player, d: 1.9, color: [0.78, 0.7, 1] }), her = aiRunner(r.weights, { name: r.name, d: -1.9, color: [0.56, 0.96, 0.9] }); you.player = true; S.rival = r;
+  const you = runner('você', human, { paint: PAINT.player, d: 1.9, color: [0.78, 0.7, 1] }), her = aiRunner(r.weights, { name: r.name, d: -1.9, ...(r.key === 'lenda' ? { paint: PAINT.legend, color: [1, 0.3, 0.55] } : { color: [0.56, 0.96, 0.9] }) }); you.player = true; S.rival = r;
   setRunners([you, her]); mini.setNet(r.weights, profile(r.weights)); $('#mini figcaption').textContent = ''; S.phase = 'count'; S.wait = 3.4;
 }
 function gapNow() { const [a, b] = S.runners, m = Math.min(a.mark, b.mark); return m > S.track.startS + 2 ? b.times[m] - a.times[m] : 0; }
@@ -222,20 +223,20 @@ function raceResult() {
   const list = rivals(), i = list.findIndex((q) => q.key === rivalKey), next = win && list[i + 1]; const best = store.read('touge.vitorias') ?? {}; if (win) { best[rivalKey] = 1; store.write('touge.vitorias', best); }
   e.innerHTML = `<h2>${win ? 'Você ganhou' : 'Ela chegou na frente'}</h2><p>${line} ${a.car.hits ? `Você bateu ${a.car.hits} ${a.car.hits === 1 ? 'vez' : 'vezes'}` : 'Você não bateu'}; ela, ${b.car.hits || 'nenhuma'}. ${slideText(a)}</p><canvas></canvas><div class="row"><button type="button" class="main" data-again>De novo</button>${next ? `<button type="button" data-next>Próxima: ${next.name}</button>` : ''}<button type="button" data-see>Ver o cérebro dela</button><button type="button" data-pick>Trocar rival</button></div>`; e.hidden = false; gapChart(e.querySelector('canvas'), S.gaps);
   e.querySelector('[data-again]').addEventListener('click', raceStart); e.querySelector('[data-pick]').addEventListener('click', () => enter('race')); e.querySelector('[data-next]')?.addEventListener('click', () => { rivalKey = next.key; raceStart(); });
-  e.querySelector('[data-see]').addEventListener('click', () => { brainRoad = String(raceRoad); enter('brain', { weights: S.rival.weights, value: S.rival.gen !== undefined ? String(S.rival.gen) : 'minha' }); });
+  e.querySelector('[data-see]').addEventListener('click', () => { brainRoad = String(raceRoad); enter('brain', { weights: S.rival.weights, value: S.rival.gen !== undefined ? String(S.rival.gen) : S.rival.key }); });
 }
 
 // Relógio ---------------------------------------------------------------------------------------
 const GHOST = 'touge.volta.3'; let withAi = true;
 function enterTrial() {
   useTrack(serra); S.view = 'chase'; const best = store.read(GHOST), list = [runner('você', human, { paint: PAINT.player, color: [0.78, 0.7, 1] })]; list[0].player = true;
-  if (withAi) { const r = aiRunner(T.final.weights, { name: 'IA final', color: [0.56, 0.96, 0.9] }); r.ghost = true; list.push(r); }
+  if (withAi) { const r = aiRunner((T.champion ?? T.final).weights, { name: T.champion ? 'Lenda da Serra' : 'IA final', paint: PAINT.legend, color: [1, 0.3, 0.55] }); r.ghost = true; list.push(r); }
   if (best) { const g = runner('sua melhor', tapeDriver(best.tape), { paint: paintOf([0.62, 0.36, 1]), color: [0.62, 0.36, 1] }); g.ghost = true; list.push(g); }
   mini.setNet(T.final.weights, profile(T.final.weights)); agree.sum = agree.n = 0; setRunners(list); S.phase = 'ready'; $('#place').textContent = 'Acelere para largar';
 }
 function trialResult() {
   if (S.mode !== 'trial') return; const a = S.runners[0], old = store.read(GHOST), record = !old || a.finish < old.time, tape = S.tape.slice(); if (record) store.write(GHOST, { time: a.finish, tape });
-  const e = $('#result'); e.innerHTML = `<h2>${clock(a.finish)}</h2><p>${record ? (old ? `Melhor volta, ${num(old.time - a.finish, 2)} s mais rápida que a anterior.` : 'Primeira volta guardada. Agora você corre contra ela.') : `Faltaram ${num(a.finish - old.time, 2)} s para a sua melhor, ${clock(old.time)}.`} A IA final faz ${clock(T.levels.at(-1).time)} aqui. ${slideText(a)}</p><p>Em ${num(agree.sum / Math.max(1, agree.n) * 100, 0)}% da volta, você e a rede fariam a mesma coisa com volante e freio.</p><div class="row"><button type="button" class="main" data-again>De novo</button><button type="button" data-ai aria-pressed="${withAi}">Fantasma da IA</button><button type="button" data-menu>Menu</button></div>`; e.hidden = false;
+  const e = $('#result'); e.innerHTML = `<h2>${clock(a.finish)}</h2><p>${record ? (old ? `Melhor volta, ${num(old.time - a.finish, 2)} s mais rápida que a anterior.` : 'Primeira volta guardada. Agora você corre contra ela.') : `Faltaram ${num(a.finish - old.time, 2)} s para a sua melhor, ${clock(old.time)}.`} A Lenda da Serra faz ${clock((T.champion ?? T.levels.at(-1)).time)}. ${slideText(a)}</p><p>Em ${num(agree.sum / Math.max(1, agree.n) * 100, 0)}% da volta, você e a rede fariam a mesma coisa com volante e freio.</p><div class="row"><button type="button" class="main" data-again>De novo</button><button type="button" data-ai aria-pressed="${withAi}">Fantasma da IA</button><button type="button" data-menu>Menu</button></div>`; e.hidden = false;
   e.querySelector('[data-again]').addEventListener('click', () => enter('trial')); e.querySelector('[data-menu]').addEventListener('click', () => enter('menu')); e.querySelector('[data-ai]').addEventListener('click', (q) => { withAi = !withAi; q.target.setAttribute('aria-pressed', withAi); });
 }
 
@@ -295,7 +296,7 @@ function frame(now) {
   if (S.mode !== 'race' && S.mode !== 'trial' && lead && (lead.over || (S.clock > 6 && speedOf(lead.car) < 0.3 && S.mode !== 'evolution' && lead.idle++ > 240))) { lead.over = false; lead.idle = 0; relaunch(); }
   for (const r of S.runners) { r.idle ??= 0; if (speedOf(r.car) > 0.5) r.idle = 0; if (r.over) { r.over = false; if (S.mode === 'race' || S.mode === 'trial') { placeCar(r.car, S.track, S.track.length - 20, r.d, 0); stage.keep(r); } } }
   let shown = null, saved = null; if (S.mode === 'brain' && S.paused && S.hist[S.cursor]) { shown = S.hist[S.cursor]; saved = S.runners[0].car; S.runners[0].car = shown.car; stage.keep(S.runners[0]); }
-  overlay(now); fade(); stage.render(S.paused ? 1 : S.acc / DT, S.paused ? 0 : dt * S.speed || dt, { focus: S.focus, view: S.view, still: S.paused });
+  overlay(now); fade(); stage.render(S.paused ? 1 : S.acc / DT, S.paused ? dt : dt * S.speed, { focus: S.focus, view: S.view, still: S.paused });
   hud(now); if (saved) S.runners[0].car = saved;
   audio.update(lead.car, lead.ctl.throttle ?? 0, speedOf(lead.car), S.paused || S.mode === 'menu' || S.mode === 'how' || !$('#setup').hidden, rivalSound());
   if (++frames && now - fpsAt > 1000) { window.__fps = frames * 1000 / (now - fpsAt); if (now > 6000) stage.tuneQuality(window.__fps); frames = 0; fpsAt = now; }

@@ -6,11 +6,12 @@ const only = process.argv[2];
 if (only !== '--comparacoes') run('train.mjs', '--name', 'principal', '--seed', 1);
 // As comparações usam metade das gerações; a semente 2 roda com o mesmo orçamento delas.
 if (only !== '--principal') {
-  run('train.mjs', '--name', 'semente-2', '--seed', 2, '--generations', 350);
-  run('train.mjs', '--name', 'sem-deriva', '--seed', 2, '--generations', 350, '--drift', 0);
-  run('train.mjs', '--name', 'linear', '--seed', 2, '--generations', 350, '--linear', true);
-  run('train.mjs', '--name', 'aleatoria', '--seed', 2, '--generations', 350, '--mode', 'random');
-  run('train.mjs', '--name', 'semente-3', '--seed', 3, '--generations', 350);
+  run('champion.mjs');
+  run('train.mjs', '--name', 'semente-2', '--seed', 2, '--generations', 300);
+  run('train.mjs', '--name', 'sem-deriva', '--seed', 2, '--generations', 300, '--drift', 0);
+  run('train.mjs', '--name', 'linear', '--seed', 2, '--generations', 300, '--linear', true);
+  run('train.mjs', '--name', 'aleatoria', '--seed', 2, '--generations', 300, '--mode', 'random');
+  run('train.mjs', '--name', 'semente-3', '--seed', 3, '--generations', 300);
 }
 run('export.mjs', 'principal');
 run('report.mjs');
