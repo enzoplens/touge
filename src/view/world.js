@@ -18,7 +18,8 @@ function noise2(x, y) {
 }
 const step = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-export function buildWorld(scene, track) {
+export function buildWorld(parent, track) {
+  const scene = new THREE.Group(); parent.add(scene);
   const rand = rng(20261223);
   const at = (i, d, h = 0) => [track.x[i] - track.tz[i] * d, track.y[i] + h, track.z[i] + track.tx[i] * d];
 
@@ -29,12 +30,23 @@ export function buildWorld(scene, track) {
     if (!cells.has(k)) cells.set(k, []);
     cells.get(k).push(i);
   }
-  let zMean = 0;
-  for (let i = 0; i < track.n; i++) zMean += track.z[i] / track.n;
-  const x0 = track.x[0], x1 = track.x[track.n - 1], fallRate = track.y[track.n - 1] / (x1 - x0);
+  // Forma geral do morro: a altura da estrada espalhada para os lados, numa grade grossa.
+  let ax = 1e9, bx = -1e9, az = 1e9, bz = -1e9;
+  for (let i = 0; i < track.n; i++) { ax = Math.min(ax, track.x[i]); bx = Math.max(bx, track.x[i]); az = Math.min(az, track.z[i]); bz = Math.max(bz, track.z[i]); }
+  const pad = 170, C = 40; ax -= pad; az -= pad; bx += pad; bz += pad;
+  const cw = Math.ceil((bx - ax) / C) + 2, ch = Math.ceil((bz - az) / C) + 2, coarse = new Float32Array(cw * ch);
+  for (let a = 0; a < cw; a++) for (let b = 0; b < ch; b++) {
+    let w = 0, h = 0, near = 1e9;
+    for (let i = 0; i < track.n; i += 12) { const d2 = (ax + a * C - track.x[i]) ** 2 + (az + b * C - track.z[i]) ** 2, q = 1 / (d2 * d2 + 4e4); w += q; h += q * track.y[i]; if (d2 < near) near = d2; }
+    const away = Math.min(190, Math.sqrt(near)), lift = noise2((ax + a * C) * 0.0045 + 7, (az + b * C) * 0.0045 + 3);
+    coarse[a * ch + b] = h / w + away * (lift - 0.56) * 1.5;
+  }
+  const hill = (x, z) => {
+    const u = Math.min(cw - 1.001, Math.max(0, (x - ax) / C)), v = Math.min(ch - 1.001, Math.max(0, (z - az) / C)), a = Math.floor(u), b = Math.floor(v), f = u - a, g = v - b, q = a * ch + b;
+    return coarse[q] * (1 - f) * (1 - g) + coarse[q + ch] * f * (1 - g) + coarse[q + 1] * (1 - f) * g + coarse[q + ch + 1] * f * g;
+  };
   function ground(x, z) {
-    const natural = Math.max(-160, (x - x0) * fallRate) - (z - zMean) * 0.42
-      + (noise2(x * 0.012, z * 0.012) - 0.5) * 34 + (noise2(x * 0.05, z * 0.05) - 0.5) * 7;
+    const natural = hill(x, z) + (noise2(x * 0.012, z * 0.012) - 0.5) * 22 + (noise2(x * 0.05, z * 0.05) - 0.5) * 7;
     let near = 1e9, w = 0, h = 0;
     const ci = Math.floor(x / CELL), cj = Math.floor(z / CELL);
     for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) {
@@ -131,10 +143,7 @@ export function buildWorld(scene, track) {
   scene.add(new THREE.Mesh(heads.geometry(), nightMaterial('EMIT')));
 
   // Terreno.
-  const pad = 170, G = 5;
-  let ax = 1e9, bx = -1e9, az = 1e9, bz = -1e9;
-  for (let i = 0; i < track.n; i++) { ax = Math.min(ax, track.x[i]); bx = Math.max(bx, track.x[i]); az = Math.min(az, track.z[i]); bz = Math.max(bz, track.z[i]); }
-  ax -= pad; az -= pad; bx += pad; bz += pad;
+  const G = 5 + Math.max(0, Math.sqrt((bx - ax) * (bz - az)) - 700) / 400;
   const nx = Math.ceil((bx - ax) / G), nz = Math.ceil((bz - az) / G);
   const land = new Mesher(lightAt), heights = new Float32Array((nx + 1) * (nz + 1)), dists = new Float32Array(heights.length);
   for (let a = 0; a <= nx; a++) for (let b = 0; b <= nz; b++) { const q = ground(ax + a * G, az + b * G); heights[a * (nz + 1) + b] = q.y; dists[a * (nz + 1) + b] = q.near; }
@@ -155,9 +164,9 @@ export function buildWorld(scene, track) {
     tree.quad(a, b, [0, y1, 0], [0, y1, 0], [0.045, 0.085, 0.075].map((c) => c * (0.7 + 0.6 * hash2(k, y1))));
   }
   const spots = [];
-  for (let k = 0; k < 26000 && spots.length < 5200; k++) {
+  for (let k = 0; k < 60000 && spots.length < 7000; k++) {
     const x = ax + rand() * (bx - ax), z = az + rand() * (bz - az), q = ground(x, z);
-    if (q.near < 9.5 || (q.near > 70 && rand() < 0.55) || q.near < 14 && rand() < 0.4) continue;
+    if (q.near < 9.5 || (q.near > 60 && rand() < 0.72) || q.near < 14 && rand() < 0.4) continue;
     if (noise2(x * 0.03, z * 0.03) < 0.3) continue;
     spots.push([x, q.y, z]);
   }
@@ -173,10 +182,11 @@ export function buildWorld(scene, track) {
   forest.frustumCulled = false;
   scene.add(forest);
 
-  scene.add(buildSky(), buildCity(rand, x1, track.y[track.n - 1], zMean));
+  scene.add(buildSky(), buildCity(rand, track.x[track.n - 1], track.y[track.n - 1], (az + bz) / 2));
   const halos = buildHalos(lamps);
   scene.add(halos);
-  return { lamps, lightAt, LAMP, ground };
+  const dispose = () => { parent.remove(scene); scene.traverse((o) => { o.geometry?.dispose(); o.material?.dispose?.(); o.dispose?.(); }); };
+  return { lamps, lightAt, LAMP, ground, dispose };
 }
 
 // Halo dos postes: pontos aditivos que somem na névoa.
@@ -213,7 +223,7 @@ function buildCity(rand, x1, y1, zMean) {
     let x = Math.cos(a) * r * 1.0, z = Math.sin(a) * r * 1.9;
     if (rand() < 0.75) { if (rand() < 0.5) x = Math.round(x / 90) * 90; else z = Math.round(z / 90) * 90; }
     const c = Math.cos(0.4), s = Math.sin(0.4);
-    pos.push(cx + x * c - z * s, y1 - 210 + rand() * rand() * 40 * (1 - r / 1700), cz + x * s + z * c);
+    pos.push(cx + x * c - z * s, y1 - 170 + rand() * rand() * 40 * (1 - r / 1700), cz + x * s + z * c);
     const t = tones[Math.floor(rand() * rand() * tones.length)], b = 0.25 + rand() * 0.75;
     tint.push(t[0] * b, t[1] * b, t[2] * b); size.push(6 + rand() * 7);
   }

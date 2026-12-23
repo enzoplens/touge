@@ -8,6 +8,7 @@ const TAU = 6.283185307179586;
 const HALF = 1.5707963267948966;
 
 export function wrap(a) {
+  if (a >= -PI && a < PI) return a;
   return a - TAU * Math.floor((a + PI) / TAU);
 }
 
@@ -61,6 +62,16 @@ export function tanh(x) {
   return (e - 1) / (e + 1);
 }
 
+export const pow = (a, b) => exp(b * log(a));
+
 export function clamp(x, lo, hi) {
   return x < lo ? lo : x > hi ? hi : x;
+}
+
+export function log(x) {
+  let k = 0;
+  while (x > 1.5) { x /= 2; k++; }
+  while (x < 0.75) { x *= 2; k--; }
+  const y = (x - 1) / (x + 1), q = y * y;
+  return k * 0.6931471805599453 + 2 * y * (1 + q * (1 / 3 + q * (1 / 5 + q * (1 / 7 + q * (1 / 9 + q * (1 / 11 + q * (1 / 13 + q / 15)))))));
 }

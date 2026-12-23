@@ -7,7 +7,7 @@ export function buildCar(self, colors) {
   const { paint, lower, stripe } = colors;
   const uniforms = {
     uCarGlow: { value: new THREE.Vector3() }, uLampPos: { value: new THREE.Vector3(0, 50, 0) },
-    uLampCol: { value: new THREE.Vector3() }, uSelf: { value: self },
+    uLampCol: { value: new THREE.Vector3() }, uSelf: { value: self }, uFade: { value: 1 },
   };
   const material = nightMaterial('CAR', uniforms);
   const m = new Mesher();

@@ -6,6 +6,8 @@
   "description": "Descida de serra à noite contra uma rede neural que aprendeu a dirigir sozinha.",
   "scripts": {
     "start": "node scripts/serve.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "train": "node train/all.mjs",
+    "train:main": "node train/all.mjs --principal"
   }
 }

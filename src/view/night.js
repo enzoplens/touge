@@ -40,7 +40,7 @@ uniform vec3 uHeadPos[2]; uniform vec3 uHeadDir[2]; uniform float uHeadOn[2];
 uniform vec3 uTailPos[2]; uniform float uTailOn[2];
 uniform vec3 uFog; uniform float uFogDensity;
 #ifdef CAR
-uniform vec3 uCarGlow; uniform vec3 uLampPos; uniform vec3 uLampCol; uniform float uSelf;
+uniform vec3 uCarGlow; uniform vec3 uLampPos; uniform vec3 uLampCol; uniform float uSelf; uniform float uFade;
 #endif
 varying vec3 vPos; varying vec3 vN; varying vec3 vCol; varying vec3 vGlow; varying float vRetro; varying vec2 vUv;
 
@@ -51,6 +51,9 @@ float noise(vec2 p) {
 }
 
 void main() {
+  #ifdef CAR
+  if (uFade < 0.99 && hash(floor(gl_FragCoord.xy)) > uFade) discard;
+  #endif
   vec3 N = normalize(vN);
   vec3 toEye = cameraPosition - vPos;
   float eye = length(toEye);

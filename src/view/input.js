@@ -47,6 +47,8 @@ export function createInput(root) {
         if (now[3] && !padButtons[3]) actions.KeyC?.();
         padButtons = now;
       }
+      // Centésimos bastam e deixam a volta gravável em texto sem perder nada.
+      for (const k in out) out[k] = Math.round(out[k] * 100) / 100;
       return out;
     },
   };

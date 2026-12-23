@@ -27,6 +27,7 @@ export const CAR = Object.freeze({
   yawDamp: 1.75,               // amortecimento de guinada: ajuda igual para jogador e IA
   shapeF: 1.42, shapeR: 1.42,  // quanto a aderência cai depois do pico
   brakeF: 1750, brakeR: 780, handbrake: 1720,
+  scrape: 15,                  // m/s² perdidos enquanto raspa no guard-rail
   drag: 0.42, roll: 0.013,
   lockLow: 0.50, lockHigh: 0.13, lockSpeed: 9, // ângulo pedido pelo volante: cai com a velocidade
   lockMax: 0.88,
@@ -70,6 +71,12 @@ export function placeCar(car, track, s, d = 0, speed = 0, rel = 0) {
   return car;
 }
 
+// B faz a curva do pneu atingir o pico exatamente em rho = 1. Só é recalculado se a forma mudar.
+let shapeA = 0, stiffA = 0, shapeB = 0, stiffB = 0;
+function stiffness(shape) {
+  shapeB = shapeA; stiffB = stiffA; shapeA = shape;
+  return (stiffA = sin(1.5707963267948966 / shape) / cos(1.5707963267948966 / shape));
+}
 const tyre = { fx: 0, fy: 0, rho: 0, k: 0 };
 function tyreForce(vwx, vwy, w, fz, mu, peakX, peakY, shape, R, cap) {
   const den = Math.max(Math.abs(vwx), 3);
@@ -78,7 +85,7 @@ function tyreForce(vwx, vwy, w, fz, mu, peakX, peakY, shape, R, cap) {
   const sx = raw / squash;
   const sy = -vwy / den / peakY;
   const rho = Math.sqrt(sx * sx + sy * sy) + 1e-9;
-  const B = sin(1.5707963267948966 / shape) / cos(1.5707963267948966 / shape);
+  const B = shape === shapeA ? stiffA : shape === shapeB ? stiffB : stiffness(shape);
   const f = mu * fz * sin(shape * atan(B * rho)) / rho;
   tyre.fx = f * sx;
   tyre.fy = f * sy;
@@ -182,10 +189,13 @@ export function stepCar(car, ctl, track, P = CAR) {
   car.t += DT;
 }
 
-// Guard-rail: impulso no canto que encostou, com pouco quique e atrito raspando.
+// Guard-rail: impulso no canto que encostou, com pouco quique. Raspar custa caro: encostar
+// não pode ser um jeito mais rápido de fazer a curva.
 function collideRails(car, track, P) {
   const loc = car.loc;
   car.hit *= 0.9;
+  // Lata raspando no aço: enquanto dura o contato, o carro perde velocidade depressa.
+  if (car.hit > 0.02) { const v = Math.sqrt(car.vx * car.vx + car.vy * car.vy), k = v > 4 ? 1 - Math.min(0.5, P.scrape * DT / v) : 1; car.vx *= k; car.vy *= k; }
   const nx = -loc.tz, nz = loc.tx; // normal para a direita da pista
   for (let c = 0; c < 4; c++) {
     const lx = (c & 1 ? 1 : -1) * P.halfLength, ly = (c & 2 ? 1 : -1) * P.halfBody;
@@ -203,14 +213,15 @@ function collideRails(car, track, P) {
     if (vn >= 0) continue;
     const t1 = -n2, t2 = n1, vt = wx * t1 + wz * t2;
     const rn = ox * n2 - oz * n1, rt = ox * t2 - oz * t1;
-    const jn = -1.22 * vn / (1 / P.mass + rn * rn / P.inertia);
-    const jtMax = 0.28 * jn;
+    const jn = -1.12 * vn / (1 / P.mass + rn * rn / P.inertia);
+    const jtMax = 0.5 * jn;
     const jt = clamp(-vt / (1 / P.mass + rt * rt / P.inertia), -jtMax, jtMax);
     const ix = (jn * n1 + jt * t1) / P.mass, iz = (jn * n2 + jt * t2) / P.mass;
     car.vx += ix * cy + iz * sy;
     car.vy += -ix * sy + iz * cy;
     car.r += (jn * rn + jt * rt) / P.inertia;
     if (-vn > 0.8) { if (car.hit < 0.5) car.hits++; }
+    if (-vn > 0.8 && car.hit < 0.5) { const k = 1 - Math.min(0.45, -vn * 0.06); car.vx *= k; car.vy *= k; }
     car.hit = Math.max(car.hit, -vn);
     car.hitX = car.x + ox; car.hitZ = car.z + oz;
   }

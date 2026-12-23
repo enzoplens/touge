@@ -33,6 +33,7 @@ export function createSkids(scene, max = 2600) {
       last.set(key, cur);
     },
     lift() { last.clear(); },
+    clear() { last.clear(); alpha.fill(0); g.attributes.a.needsUpdate = true; },
   };
 }
 

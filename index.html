@@ -2,27 +2,112 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#06060f">
-<title>Touge</title>
+<meta name="description" content="Descida de serra à noite contra uma rede neural que aprendeu a dirigir sozinha. Veja cada decisão dela ao vivo.">
+<title>Touge: corrida contra uma IA que você vê pensar</title>
+<link rel="icon" href="assets/icon.svg">
 <link rel="stylesheet" href="style.css">
-<script type="module" src="src/main.js"></script>
+<script type="module" src="src/app/main.js"></script>
 </head>
-<body>
-<canvas id="scene"></canvas>
-<div id="time" aria-label="Tempo">pronto</div>
-<section id="help">
-  <p><b>Setas</b> ou <b>WASD</b> dirigem. <b>Espaço</b> puxa o freio de mão.</p>
-  <p><b>R</b> volta à largada, <b>C</b> troca a câmera, <b>T</b> abre os ajustes, <b>M</b> corta o som.</p>
-</section>
-<section id="tune" hidden><h2>Ajustes do carro</h2></section>
-<canvas id="dash" aria-hidden="true"></canvas>
-<button id="reset" type="button">Largada</button>
-<div id="touch">
-  <div data-wheel><i></i></div>
-  <button type="button" data-pedal="handbrake">mão</button>
-  <button type="button" data-pedal="brake">freio</button>
-  <button type="button" data-pedal="throttle">gás</button>
-</div>
+<body data-mode="menu" class="loading">
+<main id="view">
+  <canvas id="scene"></canvas>
+  <div id="labels" aria-hidden="true"></div>
+  <div id="hud">
+    <div id="time"></div>
+    <div id="place"></div>
+    <div id="gap"></div>
+  </div>
+  <canvas id="map" aria-hidden="true"></canvas>
+  <canvas id="dash" aria-hidden="true"></canvas>
+  <div id="count" aria-live="assertive"></div>
+  <figure id="mini"><canvas></canvas><figcaption></figcaption></figure>
+  <div id="tools">
+    <button type="button" data-act="menu">Menu</button>
+    <button type="button" data-act="restart">Largada</button>
+    <button type="button" data-act="camera">Câmera</button>
+    <button type="button" data-act="brain">Cérebro</button>
+    <button type="button" data-act="music" aria-pressed="false">Música</button>
+    <button type="button" data-act="sound">Som</button>
+  </div>
+  <div id="touch">
+    <div data-wheel><i></i></div>
+    <button type="button" data-pedal="handbrake">mão</button>
+    <button type="button" data-pedal="brake">freio</button>
+    <button type="button" data-pedal="throttle">gás</button>
+  </div>
+</main>
+
+<nav id="menu">
+  <h1><span lang="ja">峠</span>Touge</h1>
+  <p class="lead">Uma rede neural de 356 números aprendeu sozinha a descer a serra. Aqui você vê o que ela enxerga, por que decide e tenta ganhar dela.</p>
+  <ul>
+    <li><button type="button" data-go="brain"><b>Por dentro do cérebro</b><span>A rede dirigindo ao vivo, com o motivo de cada decisão</span></button></li>
+    <li><button type="button" data-go="race"><b>Correr contra ela</b><span>Rivais tirados de gerações diferentes do treino</span></button></li>
+    <li><button type="button" data-go="evolution"><b>Da batida ao drift</b><span>Várias gerações largando juntas</span></button></li>
+    <li><button type="button" data-go="lab"><b>Treinar a minha</b><span>A evolução acontece agora, no seu navegador</span></button></li>
+    <li><button type="button" data-go="trial"><b>Contra o relógio</b><span>Você e o fantasma da sua melhor volta</span></button></li>
+    <li><button type="button" data-go="how"><b>Como funciona</b><span>O método, os números e onde ela falha</span></button></li>
+  </ul>
+</nav>
+
+<aside id="panel">
+  <section data-for="brain">
+    <header><h2>O que a rede está pensando</h2>
+      <div class="row"><label>Geração <select id="b-gen"></select></label><label>Estrada <select id="b-road"></select></label></div></header>
+    <canvas id="net" aria-label="Rede neural ao vivo"></canvas>
+    <p class="legend"><i class="pos"></i>positivo <i class="neg"></i>negativo <i class="cut"></i>desligado <span>Linha grossa: sinal forte passando agora. Toque numa peça.</span></p>
+    <div id="detail"></div>
+    <div class="playback">
+      <button type="button" id="b-pause">Pausar</button><button type="button" id="b-slow" aria-pressed="false">Câmera lenta</button>
+      <input type="range" id="b-scrub" min="0" max="0" value="0" aria-label="Voltar no tempo">
+      <output id="b-ago">agora</output>
+    </div>
+    <h3>Por que ela fez isso</h3>
+    <div class="tabs" id="b-outs" role="tablist"></div>
+    <div id="reasons"></div>
+    <canvas id="history" aria-hidden="true"></canvas>
+    <h3>E se eu desligar uma peça?</h3>
+    <p class="hint">Escolha um sensor ou neurônio no desenho e desligue. Na pista, a linha verde é o caminho que ela faria inteira; a vermelha, sem a peça.</p>
+    <div id="offlist"></div>
+    <div id="offtest"></div>
+    <button type="button" id="b-all">Testar todas, uma por uma</button>
+    <div id="ranking"></div>
+  </section>
+
+  <section data-for="evolution">
+    <header><h2>Gerações na mesma largada</h2></header>
+    <p class="hint">Todas têm o mesmo carro e os mesmos sensores. Só mudam os 356 números da rede.</p>
+    <canvas id="curve" aria-label="Curva de treino"></canvas>
+    <div class="scrub"><label for="e-gen">Geração em destaque <output id="e-genout"></output></label><input type="range" id="e-gen" min="0" max="1" value="0"></div>
+    <div id="e-list"></div>
+    <div class="row"><button type="button" id="e-again">Largar de novo</button><button type="button" id="e-open">Abrir o cérebro dela</button></div>
+    <h3>Os 356 números desta geração</h3>
+    <canvas id="weights" aria-hidden="true"></canvas>
+    <p class="hint">Cada linha é um neurônio, cada coluna uma entrada dele. Arraste a geração e veja o padrão se formar a partir do ruído.</p>
+  </section>
+
+  <section data-for="lab">
+    <header><h2>Treine uma do zero</h2></header>
+    <p class="hint">Mesmo código do treino oficial, rodando em segundo plano no seu aparelho. A cada geração nascem <b id="l-pop"></b> mutantes, todos correm as mesmas estradas e a rede-mãe anda na direção de quem foi melhor.</p>
+    <div class="knobs">
+      <label>Prêmio por andar de lado <output></output><input type="range" id="l-drift" min="0" max="3" step="0.1" value="1"></label>
+      <label>Tamanho das mutações <output></output><input type="range" id="l-sigma" min="0.02" max="0.25" step="0.01" value="0.09"></label>
+      <label>Semente <input type="number" id="l-seed" min="1" max="9999" value="7"></label>
+    </div>
+    <div class="row"><button type="button" id="l-run" class="main">Começar</button><button type="button" id="l-reset">Do zero</button></div>
+    <div id="l-stats"></div>
+    <canvas id="l-curve" aria-label="Curva do seu treino"></canvas>
+    <canvas id="l-weights" aria-hidden="true"></canvas>
+    <div class="row"><button type="button" id="l-open">Ver o cérebro</button><button type="button" id="l-race">Correr contra ela</button></div>
+    <p class="hint" id="l-note"></p>
+  </section>
+</aside>
+
+<section id="setup" class="sheet" hidden></section>
+<section id="result" class="sheet" hidden></section>
+<article id="how" hidden></article>
+<p id="loading">Subindo a serra</p>
 </body>
 </html>

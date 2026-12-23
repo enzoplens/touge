@@ -6,26 +6,21 @@
 import { sin, cos, wrap } from './dmath.js';
 
 // Trechos: [comprimento em metros, raio (0 = reta, + direita, - esquerda), inclinação em %]
-export const FIRST_CORNERS = {
-  id: 'primeiras-curvas',
-  halfWidth: 4.3,   // asfalto, do centro à borda
-  shoulder: 0.75,   // entre a borda do asfalto e o guard-rail
-  startS: 14,
-  finishFromEnd: 90,
+const ROAD = { halfWidth: 4.3, shoulder: 0.75, startS: 14, finishFromEnd: 90 };
+
+// A serra do jogo. A IA nunca treina aqui: esta pista é a prova.
+export const SERRA = {
+  ...ROAD, id: 'serra',
   segments: [
-    [135, 0, -5],
-    [70, 75, -7],
-    [35, 0, -7],
-    [58, -48, -7],
-    [70, 0, -8],
-    [48, 14.5, -5],
-    [95, 0, -8],
-    [50, -15.5, -5],
-    [60, 0, -8],
-    [55, 52, -7],
-    [60, -50, -7],
-    [190, 0, -5],
+    [135, 0, -5], [70, 75, -7], [35, 0, -7], [58, -48, -7], [70, 0, -8],
+    [48, 14.5, -5], [95, 0, -8], [50, -15.5, -5], [60, 0, -8], [55, 52, -7], [60, -50, -7], [70, 0, -7],
+    [62, -30, -6], [40, 0, -7], [95, 34, -6], [120, 0, -9], [80, -120, -8], [44, 26, -6],
+    [55, 0, -7], [47, -14, -4], [70, 0, -8], [48, 15, -4], [70, 0, -8], [49, -15, -4], [80, 0, -8],
+    [70, 40, -7], [45, -28, -6], [45, 28, -6], [45, -28, -6], [150, 0, -9],
+    [90, 90, -8], [60, -45, -7], [35, 0, -7], [52, 17, -4], [60, 0, -7], [75, -36, -6], [230, 0, -5],
   ],
+  // Onde cada nome começa, em metros.
+  places: [[0, 'Mirante'], [135, 'Descida do Cedro'], [345, 'Grampo da Lanterna'], [490, 'Grampo do Poço'], [610, 'Vento Leste'], [890, 'Ferradura Longa'], [1003, 'Reta do Silêncio'], [1240, 'Três Degraus'], [1650, 'Costura'], [1871, 'Reta da Neblina'], [2170, 'Última Lanterna'], [2393, 'Portão do Vale']],
 };
 
 function smooth(a, r) {
@@ -103,3 +98,13 @@ export function relHeading(yaw, psi) {
 }
 
 export const newLocation = () => ({ i: 0, s: 0, d: 0, psi: 0, tx: 1, tz: 0, kappa: 0, grade: 0, y: 0 });
+
+// Menor distância entre dois trechos que não são vizinhos: garante que os grampos não se encostam.
+export function clearance(track, gap = 45) {
+  let best = 1e9, where = [0, 0];
+  for (let i = 0; i < track.n; i += 3) for (let j = i + gap; j < track.n; j += 3) {
+    const d = (track.x[i] - track.x[j]) ** 2 + (track.z[i] - track.z[j]) ** 2;
+    if (d < best) { best = d; where = [i, j]; }
+  }
+  return { distance: Math.sqrt(best), where };
+}

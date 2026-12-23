@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as dm from '../src/sim/dmath.js';
 import { createCar, placeCar, stepCar, speedOf, CAR, DT } from '../src/sim/car.js';
-import { buildTrack, locate, newLocation, FIRST_CORNERS } from '../src/sim/track.js';
+import { buildTrack, locate, newLocation, SERRA } from '../src/sim/track.js';
 
 const flat = buildTrack({ id: 'plano', halfWidth: 4000, shoulder: 1, startS: 1, finishFromEnd: 1, segments: [[3000, 0, 0]] });
-const road = buildTrack(FIRST_CORNERS);
+const road = buildTrack(SERRA);
 const off = { steer: 0, throttle: 0, brake: 0, handbrake: 0 };
 const deg = 57.29577951308232;
 
@@ -109,4 +109,11 @@ test('projeção na pista recupera distância e deslocamento lateral', () => {
     locate(road, road.x[i] - road.tz[i] * d, road.z[i] + road.tx[i] * d, i - 12, out);
     assert.ok(Math.abs(out.s - i) < 0.15 && Math.abs(out.d - d) < 0.03, `${i} ${d}: ${out.s} ${out.d}`);
   }
+});
+
+test('encostar no guard-rail não é atalho: só acelerar perde feio para quem dirige', async () => {
+  const { ruleDriver, runLap } = await import('../src/ai/driver.js');
+  const good = runLap(placeCar(createCar(), road, 14), road, ruleDriver()), lazy = runLap(placeCar(createCar(), road, 14), road, () => ({ ...off, throttle: 1 }));
+  assert.ok(good.finished && good.hits === 0);
+  assert.ok(!lazy.finished || lazy.time > good.time * 1.25, 'só acelerando: ' + lazy.time.toFixed(1) + ' contra ' + good.time.toFixed(1));
 });
