@@ -7,7 +7,8 @@ if (only !== '--comparacoes') run('train.mjs', '--name', 'principal', '--seed', 
 // As comparações usam metade das gerações; a semente 2 roda com o mesmo orçamento delas.
 if (only !== '--principal') {
   run('champion.mjs', '--stop', 100);
-  run('tournament.mjs');
+  run('tournament.mjs', '--rounds', 2);
+  run('champion.mjs', '--name', 'longa', '--from', 'torneio-1', '--home', 'alterna', '--roads', 0, '--pairs', 96, '--generations', 1000, '--sigma', 0.016, '--sigmaEnd', 0.005, '--lr', 0.012, '--lrEnd', 0.002, '--seed', 21);
   run('train.mjs', '--name', 'semente-2', '--seed', 2, '--generations', 300);
   run('train.mjs', '--name', 'sem-deriva', '--seed', 2, '--generations', 300, '--drift', 0);
   run('train.mjs', '--name', 'linear', '--seed', 2, '--generations', 300, '--linear', true);

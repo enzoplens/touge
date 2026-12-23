@@ -230,14 +230,14 @@ function raceResult() {
 // As IAs correm sozinhas. No servidor de desenvolvimento entra também a rede que está treinando agora.
 async function liveNet() {
   if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return null;
-  for (const n of ['torneio-2', 'rapida']) try { const q = await fetch(`train/runs/${n}/run.json`); if (q.ok) { const { best } = await q.json(); if (best?.w) return { weights: unpack(best.w), time: best.time }; } } catch { /* sem treino em andamento */ }
+  for (const n of ['longa']) try { const q = await fetch(`train/runs/${n}/run.json`); if (q.ok) { const { best } = await q.json(); if (best?.w) return { weights: unpack(best.w), time: best.time }; } } catch { /* sem treino em andamento */ }
   return null;
 }
 async function enterWatch() {
   useTrack(serra); S.view = 'drone'; S.rest = null; const list = T.levels.slice(1).map((l, i) => aiRunner(T.at(l.gen).weights, { name: l.name, paint: paintOf(genColor(0.25 + i * 0.35)), color: genColor(0.25 + i * 0.35), d: i % 2 ? 2 : -2 }));
   if (T.champion) list.unshift(aiRunner(T.champion.weights, { name: 'Lenda da Serra', paint: PAINT.legend, color: [1, 0.3, 0.55] }));
   setRunners(list); watchList(); const live = await liveNet(); if (!live || S.mode !== 'watch') return;
-  list.splice(1, 0, aiRunner(live.weights, { name: 'Família nova (treinando)', paint: paintOf([0.9, 0.95, 1]), color: [0.95, 0.97, 1] })); setRunners(list); watchList();
+  list.splice(1, 0, aiRunner(live.weights, { name: 'Desafiante (treinando)', paint: paintOf([0.9, 0.95, 1]), color: [0.95, 0.97, 1] })); setRunners(list); watchList();
 }
 function watchList() {
   $('#labels').innerHTML = S.runners.map((r) => `<span style="color:${css(r.color)}">${r.name}</span>`).join('');

@@ -40,7 +40,7 @@ const p = profileNet(weights), roads = TEST.slice(0, 8), lapAll = (mask) => summ
 const ablation = SENSORS.map((s, i) => { const m = newMask(p); m.inOff[i] = 1; return { id: s.id, name: s.name, ...r3(lapAll(m)) }; });
 // A Lenda da Serra: rede treinada na própria pista do jogo. Fica fora da tabela de generalização.
 // Vale a volta limpa mais rápida entre todas as linhagens.
-const lines = ['lenda', 'torneio-1', 'rapida', 'torneio-2', 'torneio-3', 'torneio-4'], tries = lines.map(load).filter((q) => q?.best?.w), L = tries.reduce((a, b) => (!a || b.best.time < a.best.time ? b : a), null);
+const lines = ['lenda', 'torneio-1', 'rapida', 'longa', 'torneio-2', 'torneio-3', 'torneio-4'], tries = lines.map(load).filter((q) => q?.best?.w), L = tries.reduce((a, b) => (!a || b.best.time < a.best.time ? b : a), null);
 const lapsOf = (q) => q.laps ?? (q.curve.length - 1) * q.cfg.pairs * 2 * (q.cfg.home === true ? 2 : 1), story2 = []; let run = 0, record = 1e9;
 for (const q of tries) { const steps = q.log ? q.log.map((x) => [x.laps, x.best]) : q.curve.filter((_, i) => i % 5 === 0).map((c) => [lapsOf(q) * c[0] / (q.curve.length - 1), c[1] || 1e9]); for (const [n, t] of steps) { if (t < record) { record = t; story2.push([Math.round(run + n), +t.toFixed(2)]); } } run += lapsOf(q); }
 if (story2.length) story2.push([Math.round(run), +record.toFixed(2)]); let champion = null;
