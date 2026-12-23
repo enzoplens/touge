@@ -1,5 +1,6 @@
 // Gráficos pequenos em canvas, todos com a mesma linguagem visual.
 import { css, genColor, num } from './brains.js';
+import { L as tr } from './lang.js';
 const FONT = '"Barlow Semi Condensed", "Arial Narrow", sans-serif';
 
 export function prep(canvas) {
@@ -27,7 +28,7 @@ export function weightMap(canvas, w) {
   const box = (x, y, v) => { const a = Math.min(1, Math.abs(v) / max); g.fillStyle = v >= 0 ? `rgba(143,246,234,${0.06 + a * 0.94})` : `rgba(177,140,255,${0.06 + a * 0.94})`; g.fillRect(x, y, cell - 1, h - 1); };
   for (let j = 0; j < 16; j++) for (let i = 0; i < 18; i++) box(i * cell, j * h, w[j * 18 + i]);
   for (let k = 0; k < 4; k++) for (let j = 0; j < 17; j++) box(18 * cell + 22 + j * cell, k * h, w[288 + k * 17 + j]);
-  g.fillStyle = '#a9a9cc'; g.font = `400 14px ${FONT}`; g.textBaseline = 'top'; g.fillText('À esquerda, sensores para neurônios.', 18 * cell + 22, 4 * h + 10); g.fillText('Acima, neurônios para comandos.', 18 * cell + 22, 4 * h + 28);
+  g.fillStyle = '#a9a9cc'; g.font = `400 14px ${FONT}`; g.textBaseline = 'top'; g.fillText(tr('À esquerda, sensores para neurônios.', 'Left: sensors to neurons.'), 18 * cell + 22, 4 * h + 10); g.fillText(tr('Acima, neurônios para comandos.', 'Above: neurons to commands.'), 18 * cell + 22, 4 * h + 28);
 }
 
 export function minimap(canvas, track, dots) {
@@ -40,7 +41,7 @@ export function minimap(canvas, track, dots) {
 
 // Faixas de tempo: volante, pedais e deriva nos últimos segundos.
 export function history(canvas, list, cursor) {
-  const { g, W, H } = prep(canvas); if (!W || !list.length) return; const rows = [['volante', (q) => q.y[0], '#8ff6ea', 1], ['gás e freio', (q) => Math.max(0, q.y[1]), '#8ff6ea', 0], ['deriva', (q) => Math.min(1, Math.max(-1, -q.car.beta / 0.8)), '#b18cff', 1]], L = 76, h = H / 3, N = 300, from = Math.max(0, cursor - N + 1);
+  const { g, W, H } = prep(canvas); if (!W || !list.length) return; const rows = [[tr('volante', 'steering'), (q) => q.y[0], '#8ff6ea', 1], [tr('gás e freio', 'gas and brake'), (q) => Math.max(0, q.y[1]), '#8ff6ea', 0], [tr('deriva', 'drift'), (q) => Math.min(1, Math.max(-1, -q.car.beta / 0.8)), '#b18cff', 1]], L = 76, h = H / 3, N = 300, from = Math.max(0, cursor - N + 1);
   rows.forEach(([name, f, color, both], r) => {
     const y0 = r * h + (both ? h / 2 : h - 5), amp = both ? h / 2 - 4 : h - 10; g.strokeStyle = 'rgba(120,112,190,.28)'; g.lineWidth = 1; g.beginPath(); g.moveTo(L, y0); g.lineTo(W, y0); g.stroke(); g.fillStyle = '#a9a9cc'; g.font = `400 14px ${FONT}`; g.textBaseline = 'middle'; g.fillText(name, 0, r * h + h / 2);
     const line = (fn, c) => { g.beginPath(); for (let i = from; i <= cursor; i++) g.lineTo(L + (i - from) / N * (W - L), y0 - fn(list[i]) * amp); g.strokeStyle = c; g.lineWidth = 1.8; g.stroke(); };
@@ -53,7 +54,7 @@ export function gapChart(canvas, gaps) {
   const { g, W, H } = prep(canvas); if (!W || gaps.length < 2) return; const m = Math.max(1, ...gaps.map((q) => Math.abs(q[1]))), len = gaps.at(-1)[0], X = (s) => s / len * W, Y = (v) => H / 2 - v / m * (H / 2 - 18);
   g.strokeStyle = 'rgba(190,190,235,.5)'; g.lineWidth = 1; g.beginPath(); g.moveTo(0, H / 2); g.lineTo(W, H / 2); g.stroke();
   for (let i = 1; i < gaps.length; i++) { const v = gaps[i][1]; g.strokeStyle = v >= 0 ? '#8ff6ea' : '#ff3b78'; g.lineWidth = 2.5; g.beginPath(); g.moveTo(X(gaps[i - 1][0]), Y(gaps[i - 1][1])); g.lineTo(X(gaps[i][0]), Y(v)); g.stroke(); }
-  g.font = `400 14px ${FONT}`; g.fillStyle = '#a9a9cc'; g.fillText(`você na frente (até ${num(m, 1)} s)`, 0, 12); g.fillText('ela na frente', 0, H - 5);
+  g.font = `400 14px ${FONT}`; g.fillStyle = '#a9a9cc'; g.fillText(tr(`você na frente (até ${num(m, 1)} s)`, `you ahead (up to ${num(m, 1)} s)`), 0, 12); g.fillText(tr('ela na frente', 'it ahead'), 0, H - 5);
 }
 export { css, genColor };
 

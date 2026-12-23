@@ -1,5 +1,7 @@
 // Painel digital fluorescente (VFD), como o dos cupês japoneses dos anos 80: segmentos acesos
 // sobre vidro escuro, com os apagados ainda visíveis.
+import { L } from '../app/lang.js';
+
 const ON = '#8ff6ea', VIOLET = '#b18cff', HOT = '#ff3b78', OFF = 'rgba(143,246,234,0.075)';
 const SEG = { 0: 'abcdef', 1: 'bc', 2: 'abged', 3: 'abgcd', 4: 'fgbc', 5: 'afgcd', 6: 'afgedc', 7: 'abc', 8: 'abcdefg', 9: 'abcdfg', R: 'eg', N: 'egc', '-': 'g', ' ': '' };
 
@@ -49,6 +51,6 @@ export function createDash(canvas) {
     }
     g.shadowBlur = 0;
     digits(g, String(Math.round(Math.abs(a))).padStart(2, ' '), 73, 184, 13, 25, 4.5, Math.abs(a) > 8 ? VIOLET : 'rgba(177,140,255,0.45)', 20);
-    g.fillStyle = 'rgba(143,246,234,0.5)'; g.textAlign = 'center'; g.fillText('deriva', cx, 226);
+    g.fillStyle = 'rgba(143,246,234,0.5)'; g.textAlign = 'center'; g.fillText(L('deriva', 'drift'), cx, 226);
   };
 }

@@ -1,5 +1,6 @@
 // O painel do cérebro. Desenha a rede que está dirigindo, com os números daquele instante.
 import { SENSORS, N_IN } from '../ai/sensors.js';
+import { L, sensorShort, sensorName, outputName } from './lang.js';
 import { N_HID, N_OUT, OUTPUTS, OFFSET_OUT } from '../ai/net.js';
 import { attribute } from '../ai/explain.js';
 import { num, signed } from './brains.js';
@@ -55,18 +56,18 @@ export function createBrainView(canvas, { onSelect, compact = false } = {}) {
       if (!off) { g.fillStyle = c4(c, 0.12 + a * 0.88); g.beginPath(); g.arc(n.x, n.y, r * (0.35 + a * 0.62), 0, 7); g.fill(); }
       g.strokeStyle = off ? c4(HOT, 1) : same(n, selected) ? '#fff' : c4(c, 0.55); g.lineWidth = same(n, selected) || off ? 2 : 1; g.beginPath(); g.arc(n.x, n.y, r, 0, 7); g.stroke();
       if (off) { g.beginPath(); g.moveTo(n.x - r, n.y - r); g.lineTo(n.x + r, n.y + r); g.stroke(); }
-      if (compact) { if (n.t === 'o') { g.fillStyle = '#cfcfe8'; g.font = `600 12px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(['volante', 'gás', 'freio', 'mão'][n.k], n.x + 11, n.y); } continue; }
+      if (compact) { if (n.t === 'o') { g.fillStyle = '#cfcfe8'; g.font = `600 12px ${FONT}`; g.textAlign = 'left'; g.textBaseline = 'middle'; g.fillText(L(['volante', 'gás', 'freio', 'mão'], ['steer', 'gas', 'brake', 'hand'])[n.k], n.x + 11, n.y); } continue; }
       g.textBaseline = 'middle';
       if (n.t === 'i') {
         const p = Math.min(1, Math.abs(smooth[output * N_IN + n.k]) * 4); g.textAlign = 'right'; g.font = `${p > 0.35 ? 600 : 400} 13.5px ${FONT}`;
-        g.fillStyle = off ? c4(HOT, 1) : `rgba(226,226,246,${0.58 + p * 0.42})`; g.fillText(SENSORS[n.k].short, n.x - 44, n.y);
-        g.fillStyle = off ? c4(HOT, 0.8) : c4(c, 0.8); g.font = `400 12.5px ${FONT}`; g.fillText(off ? 'preso' : num(v, 2).replace('-', '\u2212'), n.x - 10, n.y);
+        g.fillStyle = off ? c4(HOT, 1) : `rgba(226,226,246,${0.58 + p * 0.42})`; g.fillText(sensorShort(SENSORS[n.k]), n.x - 44, n.y);
+        g.fillStyle = off ? c4(HOT, 0.8) : c4(c, 0.8); g.font = `400 12.5px ${FONT}`; g.fillText(off ? L('preso', 'stuck') : num(v, 2).replace('-', '\u2212'), n.x - 10, n.y);
       } else if (n.t === 'o') {
-        g.textAlign = 'left'; g.font = `600 15px ${FONT}`; g.fillStyle = n.k === output ? '#fff' : 'rgba(226,226,246,.78)'; g.fillText(OUTPUTS[n.k].name, n.x + 17, n.y - 8);
+        g.textAlign = 'left'; g.font = `600 15px ${FONT}`; g.fillStyle = n.k === output ? '#fff' : 'rgba(226,226,246,.78)'; g.fillText(outputName(OUTPUTS[n.k]), n.x + 17, n.y - 8);
         g.font = `400 13px ${FONT}`; g.fillStyle = c4(c, 0.95); g.fillText(command(n.k, v), n.x + 17, n.y + 9);
       }
     }
-    if (!compact) { g.textBaseline = 'alphabetic'; g.font = `600 13px ${FONT}`; g.fillStyle = 'rgba(190,190,222,.8)'; g.textAlign = 'right'; g.fillText('17 sensores', inp[0].x + 6, 13); g.textAlign = 'center'; g.fillText('16 neurônios', hid[0].x, 13); g.textAlign = 'left'; g.fillText('4 comandos', out[0].x - 8, 13); }
+    if (!compact) { g.textBaseline = 'alphabetic'; g.font = `600 13px ${FONT}`; g.fillStyle = 'rgba(190,190,222,.8)'; g.textAlign = 'right'; g.fillText(L('17 sensores', '17 sensors'), inp[0].x + 6, 13); g.textAlign = 'center'; g.fillText(L('16 neurônios', '16 neurons'), hid[0].x, 13); g.textAlign = 'left'; g.fillText(L('4 comandos', '4 commands'), out[0].x - 8, 13); }
   }
 
   const hit = (e) => { const b = canvas.getBoundingClientRect(), x = (e.clientX - b.left) * (W / b.width), y = (e.clientY - b.top) * (H / b.height); let best = null, d = 1e9; for (const n of nodes) { const wide = n.t === 'i' ? x < n.x + 14 : n.t === 'o' ? x > n.x - 14 : Math.abs(x - n.x) < 22; const q = Math.abs(y - n.y); if (wide && q < 16 && q < d) { best = n; d = q; } } return best && { t: best.t, k: best.k }; };
@@ -80,12 +81,12 @@ export function createBrainView(canvas, { onSelect, compact = false } = {}) {
     get output() { return output; }, set output(k) { output = k; },
     describe(n, state) {
       if (!n || !w) return null;
-      if (n.t === 'i') { const p = pull[output * N_IN + n.k]; return { title: SENSORS[n.k].name, value: state.x[n.k], text: `Neste instante empurra ${OUTPUTS[output].name.toLowerCase()} em ${signed(p)}.` }; }
+      if (n.t === 'i') { const p = pull[output * N_IN + n.k]; return { title: sensorName(SENSORS[n.k]), value: state.x[n.k], text: L(`Neste instante empurra ${OUTPUTS[output].name.toLowerCase()} em ${signed(p)}.`, `Right now it pushes ${outputName(OUTPUTS[output]).toLowerCase()} by ${signed(p)}.`) }; }
       if (n.t === 'h') {
         const feeds = [...Array(N_IN).keys()].map((i) => [i, w[n.k * (N_IN + 1) + i] * profile.sd[i]]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 3), drives = [...Array(N_OUT).keys()].map((k) => [k, w[OFFSET_OUT + k * (N_HID + 1) + n.k]]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
-        return { title: `Neurônio ${n.k + 1}`, value: state.h[n.k], text: `Reage mais a ${feeds.map(([i]) => SENSORS[i].short).join(', ')}. Mexe mais em ${OUTPUTS[drives[0]].name.toLowerCase()} (peso ${signed(drives[1])}).` };
+        return { title: L(`Neurônio ${n.k + 1}`, `Neuron ${n.k + 1}`), value: state.h[n.k], text: L(`Reage mais a ${feeds.map(([i]) => SENSORS[i].short).join(', ')}. Mexe mais em ${OUTPUTS[drives[0]].name.toLowerCase()} (peso ${signed(drives[1])}).`, `Reacts most to ${feeds.map(([i]) => sensorShort(SENSORS[i])).join(', ')}. Acts most on ${outputName(OUTPUTS[drives[0]]).toLowerCase()} (weight ${signed(drives[1])}).`) };
       }
-      return { title: OUTPUTS[n.k].name, value: state.y[n.k], text: command(n.k, state.y[n.k]) };
+      return { title: outputName(OUTPUTS[n.k]), value: state.y[n.k], text: command(n.k, state.y[n.k]) };
     },
     // Lista do que mais pesou na saída escolhida, já com o resto somado: a conta fecha.
     reasons(state, count = 5) {
@@ -95,7 +96,7 @@ export function createBrainView(canvas, { onSelect, compact = false } = {}) {
   };
 }
 export function command(k, v) {
-  if (k === 0) return Math.abs(v) < 0.06 ? 'reto' : `${num(Math.abs(v) * 100, 0)}% para a ${v > 0 ? 'direita' : 'esquerda'}`;
-  if (k === 3) return v > 0.5 ? 'puxado' : 'solto';
-  return v > 0.02 ? `${num(v * 100, 0)}%` : 'solto';
+  if (k === 0) return Math.abs(v) < 0.06 ? L('reto', 'straight') : L(`${num(Math.abs(v) * 100, 0)}% para a ${v > 0 ? 'direita' : 'esquerda'}`, `${num(Math.abs(v) * 100, 0)}% ${v > 0 ? 'right' : 'left'}`);
+  if (k === 3) return v > 0.5 ? L('puxado', 'pulled') : L('solto', 'off');
+  return v > 0.02 ? `${num(v * 100, 0)}%` : L('solto', 'off');
 }

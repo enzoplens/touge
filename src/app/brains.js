@@ -1,5 +1,6 @@
 // Carrega o treino guardado e a rede que o jogador treinou no laboratório.
 import { N_PARAMS } from '../ai/net.js';
+import { locale } from './lang.js';
 
 export function unpack(b64) {
   const s = atob(b64), b = new Uint8Array(s.length); for (let i = 0; i < b.length; i++) b[i] = s.charCodeAt(i);
@@ -22,7 +23,8 @@ const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); retu
 export const store = { read, write };
 export function myBrain() {
   const m = read('touge.minha-ia'); if (!m?.w) return null;
-  const weights = unpack(m.w); return weights.length === N_PARAMS ? { ...m, weights } : null;
+  // O navegador divide este espaço com outras páginas do mesmo endereço: nada daqui entra sem conferir.
+  try { const weights = unpack(String(m.w)); return weights.length === N_PARAMS && weights.every(Number.isFinite) ? { gen: Math.max(0, Math.floor(Number(m.gen)) || 0), seed: Number(m.seed) || 0, weights } : null; } catch { return null; }
 }
 export const saveMyBrain = (weights, info) => write('touge.minha-ia', { ...info, w: pack(weights) });
 
@@ -32,6 +34,6 @@ export function genColor(k) {
   return stops[i].map((c, q) => c + (stops[i + 1][q] - c) * f);
 }
 export const css = (c, a = 1) => `rgba(${c.map((q) => Math.round(q * 255)).join(',')},${a})`;
-export const num = (v, d = 1) => v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+export const num = (v, d = 1) => v.toLocaleString(locale, { minimumFractionDigits: d, maximumFractionDigits: d });
 export const clock = (t) => `${Math.floor(t / 60)}:${num(t % 60, 2).padStart(5, '0')}`;
 export const signed = (v, d = 2) => (v < 0 ? '\u2212' : '+') + num(Math.abs(v), d);

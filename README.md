@@ -1,105 +1,113 @@
 # Touge
 
-Corrida de descida de serra, à noite e no navegador, contra uma rede neural que aprendeu a dirigir e a derrapar sozinha. O jogo mostra o que ela enxerga, por que tomou cada decisão e o que muda quando se desliga uma parte dela.
+**[Play it in your browser](https://enzoplens.github.io/touge/)** · [Leia em português](README.pt-BR.md)
 
-![A rede entrando de lado num grampo, com os sensores na pista](docs/cerebro.jpg)
+A night-time downhill race against a neural network that taught itself to drive and to drift. The game shows what the network sees, why it made each decision, and what changes when you switch part of it off.
 
-## Rodar
+![Drifting through a hairpin](docs/capa.jpg)
 
-    npm start      # abre em http://localhost:4180
-    npm test       # física, rede, explicações e reprodução do treino
+![The network taking a hairpin sideways, with its sensors drawn on the road](docs/cerebro.jpg)
 
-Não há instalação nem etapa de compilação. É um site estático: basta servir a pasta, por exemplo no GitHub Pages. Requer Node 22 ou mais novo só para os testes e o treino.
+## Run it locally
 
-## O que tem no jogo
+    npm start      # opens at http://localhost:4180
+    npm test       # physics, network, explanations, scenery and training reproduction
 
-- **Por dentro do cérebro.** A rede dirigindo ao vivo: sensores desenhados no asfalto, ativação de cada neurônio, conexões por onde passa mais sinal e a lista do que pesou em cada comando. Dá para pausar, voltar no tempo e continuar dali. Desligar uma peça mostra na pista o caminho com e sem ela, e simula a volta inteira na hora.
-- **Correr contra ela.** Quatro níveis são gerações diferentes do mesmo treino, e a Lenda da Serra treinou só para baixar o tempo. Ninguém ganha motor ou aderência extra.
-- **Da batida ao drift.** Várias gerações largando juntas, com a curva de treino e os 356 pesos.
-- **Treinar a minha.** A mesma evolução, rodando no navegador em segundo plano. A rede treinada vira rival na corrida.
-- **Garagem.** Seis carros originais e oito pinturas. Muda só o visual: a física é a mesma, para a disputa ser justa.
-- **Assistir.** As redes disputam a serra sozinhas.
-- **Contra o relógio.** O fantasma guarda os comandos da melhor volta e passa de novo pela física.
+There is nothing to install and no build step. It is a static site. Node 22 or newer is only needed for the tests and the training.
 
-| Ação | Teclado | Controle | Toque |
+## What is in the game
+
+- **Inside the brain.** The network driving live: sensors on the road, every neuron's activation, the connections carrying the most signal, and what weighed on each command. Pause, go back in time and resume from there. Switch a part off and the road shows the path with and without it, while a full run is simulated on the spot.
+- **Race against it.** Four rivals are different generations of the same training. The fifth, the Mountain Legend, trained only to go faster. Nobody gets extra power or grip.
+- **From crash to drift.** Several generations on the same start line, with the learning curve and all 356 weights.
+- **Train my own.** The same evolution running in your browser. The trained network becomes a rival.
+- **Watch, Garage and Time trial.** AIs racing each other, six original cars that only change the looks, and a ghost that replays your recorded inputs through the physics.
+
+The game is available in English and Portuguese.
+
+| Action | Keyboard | Gamepad | Touch |
 | --- | --- | --- | --- |
-| Volante | setas ou A e D | analógico esquerdo | arrastar à esquerda |
-| Acelerar e frear | cima e baixo, ou W e S | gatilhos | pedais |
-| Freio de mão | espaço | A ou RB | mão |
-| Largada, câmera, cérebro | R, C, B | B, Y | botões |
-| Música, som, menu | N, M, Esc | | botões |
+| Steer | arrows or A and D | left stick | drag on the left |
+| Throttle and brake | up and down, or W and S | triggers | pedals |
+| Handbrake | space | A or RB | hand |
+| Restart, camera, brain | R, C, B | B, Y | buttons |
+| Music, sound, menu | N, M, Esc | | buttons |
 
-## Como a rede funciona
+## How the network works
 
-    17 sensores  ->  16 neurônios (tanh)  ->  4 comandos       356 pesos, 30 decisões por segundo
+    17 sensors  ->  16 neurons (tanh)  ->  4 commands       356 weights, 30 decisions per second
 
-Os sensores são sete distâncias até o guard-rail (até 60 m), a curvatura da estrada a 8, 20, 38, 62 e 95 m, a velocidade, o ângulo da deriva, o giro, a posição do volante e a patinagem. Ela não recebe mapa, posição, linha ideal, velocidade recomendada nem exemplo de ninguém dirigindo.
+The sensors are seven distances to the guardrail (up to 60 m), the curvature of the road 8, 20, 38, 62 and 95 m ahead, speed, drift angle, rotation, steering position and wheelspin. It gets no map, position, ideal line, recommended speed or example of anyone driving.
 
-### Treino
+### Training
 
-O método é uma [estratégia evolutiva](https://arxiv.org/abs/1703.03864) com amostragem espelhada, notas trocadas por posição no ranking e Adam. Foi escolhido porque o freio de mão liga e desliga e as batidas são bruscas, o que atrapalha métodos que dependem de derivadas; porque é simples de repetir com exatidão; e porque cada geração deixa um retrato limpo para mostrar.
+The method is an [evolution strategy](https://arxiv.org/abs/1703.03864) with mirrored sampling, rank-based scores and Adam. I chose it because the handbrake is on or off and crashes are abrupt, which troubles methods that rely on derivatives; because it is simple to repeat exactly; and because every generation leaves a clean snapshot to show.
 
-A nota de uma corrida é a distância até acabar o tempo ou até a primeira batida, mais um prêmio por metro feito de lado dentro de curva. **O prêmio por deriva é uma escolha de projeto.** Sem ele, o drift não aparece, como mostra a comparação abaixo. O que a rede descobriu foi como fazer.
+A run is scored by the distance until time runs out or until the first crash, plus a reward for each metre spent sideways in a corner. **Rewarding drift is a design choice.** Without it, drifting does not appear, as the comparison below shows. What the network discovered is how to do it.
 
-Treino, escolha e prova usam estradas diferentes:
+Training, selection and evaluation use different roads:
 
-| Uso | Estradas |
+| Use | Roads |
 | --- | --- |
-| Treino | 240 sorteadas |
-| Escolha da geração final | 8 outras |
-| Resultados | mais 16, e a serra do jogo |
+| Training | 240 random |
+| Choosing the final generation | 8 others |
+| Results | 16 more, plus the mountain in the game |
 
-### Resultados
+### Results
 
 <!-- resultados -->
 
-| Quem dirige | Gerações | Chegou | Média | Batidas por km | Tempo de lado | Serra |
+| Driver | Generations | Finished | Average | Crashes per km | Time sideways | The mountain |
 | --- | --- | --- | --- | --- | --- | --- |
-| Rede evoluída | 700 | 100% | 68,8 km/h | 0,36 | 19,8% | 2:07,02, 0 batidas |
-| Piloto de regras feito à mão | não treina | 100% | 71,7 km/h | 0,04 | 1,8% | 2:05,14, 0 batidas |
-| Rede evoluída, treino curto | 300 | 94% | 58,4 km/h | 1,17 | 8,2% | 2:29,09, 1 batida |
-| Treino curto, sem prêmio por deriva | 300 | 100% | 63,2 km/h | 0,48 | 0,0% | 2:21,60, 2 batidas |
-| Treino curto, rede linear | 300 | 100% | 65,5 km/h | 1,71 | 16,1% | 2:14,24, 1 batida |
-| Busca aleatória, mesmas corridas do treino curto | 300 | 0% | 30,3 km/h | 13,84 | 1,2% | parou a 385 m |
+| Evolved network | 700 | 100% | 68.8 km/h | 0.36 | 19.8% | 2:07.02, 0 crashes |
+| Hand-written rule-based driver | no training | 100% | 71.7 km/h | 0.04 | 1.8% | 2:05.14, 0 crashes |
+| Evolved network, short training | 300 | 94% | 58.4 km/h | 1.17 | 8.2% | 2:29.09, 1 crash |
+| Short training, no drift reward | 300 | 100% | 63.2 km/h | 0.48 | 0.0% | 2:21.60, 2 crashes |
+| Short training, linear network | 300 | 100% | 65.5 km/h | 1.71 | 16.1% | 2:14.24, 1 crash |
+| Random search, same runs as the short training | 300 | 0% | 30.3 km/h | 13.84 | 1.2% | stopped at 385 m |
 
-O piloto de regras lê o mapa inteiro, metro a metro, e calcula a velocidade de cada curva. As linhas de treino curto usam o mesmo código, 300 gerações e uma semente cada. Entre elas não há vencedor claro: com esse orçamento, outra semente da mesma rede chegou a 67,2 km/h, então a sorte do sorteio pesa mais que a diferença entre as variantes. O que a tabela sustenta é que a busca aleatória, com as mesmas corridas, não completa nenhuma estrada, e que o piloto de regras ainda ganha da rede geral.
+The rule-based driver reads the whole map, metre by metre, and works out the speed for each corner. The short-training rows use the same code, 300 generations and one seed each. There is no clear winner among them: with that budget, another seed of the same network reached 67.2 km/h, so luck weighs more than the difference between variants. What the table does support is that random search, with the same number of runs, finishes no road at all, and that the rule-based driver still beats the general network.
 
-### A Lenda da Serra
+### The Mountain Legend
 
-A rival mais rápida é um caso à parte e não entra na tabela. Ela parte da rede final, perde o prêmio por deriva e treina na própria serra, com a nota virando tempo de volta. Depois, dez famílias nascidas dela disputam um torneio: a cada rodada as quatro piores saem e entram três descendentes das melhores e uma média das três primeiras. A vencedora segue em rodadas longas, com até 256 cópias por geração. O carro é igual ao do jogador; a vantagem é ter decorado a pista. O tempo dela não mede generalização, e nada garante que seja a volta ideal.
+The fastest rival is a separate case and is not in the table. It starts from the final network, loses the drift reward and trains on the actual mountain, scored by run time. Ten families descended from it then fight a tournament, and the winner goes on through long rounds with up to 256 copies per generation. The car is the same as the player's; its advantage is having memorised the road. Its time does not measure generalisation, and nothing guarantees it is the ideal run.
 
-### Explicações
+### Explanations
 
-A influência de cada sensor usa [gradientes integrados](https://arxiv.org/abs/1703.01365), partindo da situação média da rede. As parcelas somam a diferença entre o comando médio e o atual, e um teste confere isso. Desligar uma peça a prende no valor médio e refaz a volta com a física completa.
+The influence of each sensor uses [integrated gradients](https://arxiv.org/abs/1703.01365), starting from the network's average situation. The parts add up to the difference between the average command and the current one, and a test checks this. Switching a part off holds it at its average value and drives the run again with the full physics.
 
-### Reproduzir
+### Reproducing it
 
-    npm run train         # treino principal, comparações e exportação
-    npm run train:main    # só o treino principal
+    npm run train         # main training, the Legend, comparisons and export (hours)
+    npm run train:main    # main training only
 
-Física com passo fixo de 1/120 s, trigonometria escrita só com operações que o IEEE 754 define bit a bit e sorteios com semente. O resultado não depende de quantos núcleos trabalham. `npm test` refaz as primeiras gerações e compara os pesos bit a bit, e refaz a volta da rede final na serra. Pesos, sementes, curvas e pontos intermediários ficam em `train/runs/`.
+Physics runs at a fixed 1/120 s step, with trigonometry written using only operations that IEEE 754 defines bit by bit, and every random draw is seeded. Results do not depend on the number of cores. `npm test` retrains the first generations and compares the weights bit by bit, then drives the final network down the mountain again. Weights, seeds, curves and checkpoints are in `train/runs/`.
 
-## Física
+## Physics
 
-O jogo e o treino importam o mesmo arquivo, `src/sim/car.js`. É um modelo de bicicleta com pneus que saturam, aderência dividida entre curva, freio e tração, transferência de peso, rodas que travam e patinam, câmbio automático e freio de mão.
+The game and the training import the same file, `src/sim/car.js`: a bicycle model with saturating tyres, grip shared between cornering, braking and traction, weight transfer, wheels that lock and spin, an automatic gearbox and a handbrake.
 
-Três simplificações favorecem a jogabilidade e valem igual para o jogador e para a rede: a direção se alinha em parte com o movimento, a guinada é amortecida e um pneu patinando guarda mais força lateral que um real.
+Three simplifications favour playability and apply equally to the player and the network: the steering partly aligns itself with the direction of travel, yaw is damped, and a spinning tyre keeps more lateral force than a real one would.
 
-## Limitações
+## Limitations
 
-- A rede não tem memória nem vê o outro carro. Por isso não há contato na corrida.
-- Ela só conhece esta largura de pista, este carro e esta aderência.
-- As notas de curva enxergam 95 m, inclusive atrás de um grampo. É uma vantagem sobre quem só vê o que o farol alcança; o mapa no canto da tela compensa em parte.
-- Os níveis mais fáceis são gerações novas, então erram de um jeito estranho, não como um iniciante humano.
-- Trocar de navegador não muda a física, mas o desenho depende de WebGL 2.
+- The network has no memory and cannot see the other car, so there is no contact in the race.
+- It only knows this road width, this car and this level of grip.
+- Its pace notes reach 95 m, even around a hairpin. That is an advantage over anyone who only sees what the headlights reach; the map in the corner partly makes up for it.
+- Easier rivals are younger generations, so they make strange mistakes rather than human beginner mistakes.
+- It needs WebGL 2.
 
-## Organização
+## Security
 
-    src/sim/     física, pista e sorteio, sem nada de navegador
-    src/ai/      sensores, rede, evolução e explicações
-    src/view/    cenário, carro, efeitos e som, todos gerados em código
-    src/app/     telas
-    train/       treino em Node, provas e exportação
-    test/        testes
+The site is static: no server, accounts, cookies, analytics or external requests. A content security policy blocks scripts, images and connections from anywhere else. Best times and the network you train stay in your browser's local storage.
 
-Three.js (MIT) está em `vendor/`. As fontes Barlow e Dela Gothic One (SIL OFL) estão em `assets/fonts/`.
+## Layout
+
+    src/sim/     physics, track and seeded randomness, no browser code
+    src/ai/      sensors, network, evolution and explanations
+    src/view/    scenery, cars, effects and sound, all generated in code
+    src/app/     screens and languages
+    train/       training in Node, evaluation and export
+    test/        tests
+
+Three.js (MIT) is in `vendor/`. The Barlow and Dela Gothic One fonts (SIL OFL) are in `assets/fonts/`.
