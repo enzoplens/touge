@@ -196,10 +196,12 @@ function collideRails(car, track, P) {
   car.hit *= 0.9;
   // Lata raspando no aço: enquanto dura o contato, o carro perde velocidade depressa.
   if (car.hit > 0.02) { const v = Math.sqrt(car.vx * car.vx + car.vy * car.vy), k = v > 4 ? 1 - Math.min(0.5, P.scrape * DT / v) : 1; car.vx *= k; car.vy *= k; }
+  // Longe das duas paredes nenhum canto alcança: 2,19 m é a meia diagonal do carro.
+  if (Math.abs(loc.d) + 2.19 < track.wall) return;
+  const cy = cos(car.yaw), sy = sin(car.yaw);
   const nx = -loc.tz, nz = loc.tx; // normal para a direita da pista
   for (let c = 0; c < 4; c++) {
     const lx = (c & 1 ? 1 : -1) * P.halfLength, ly = (c & 2 ? 1 : -1) * P.halfBody;
-    const cy = cos(car.yaw), sy = sin(car.yaw);
     const ox = lx * cy - ly * sy, oz = lx * sy + ly * cy;
     const side = loc.d + ox * nx + oz * nz;
     const over = Math.abs(side) - track.wall;

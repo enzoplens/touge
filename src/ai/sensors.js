@@ -1,7 +1,7 @@
 // Tudo o que a rede sabe do mundo: 17 números. Ela não recebe posição no mapa, distância até a
 // chegada, linha ideal, velocidade recomendada nem nada gravado.
 import { sin, cos, clamp } from '../sim/dmath.js';
-import { locate, newLocation } from '../sim/track.js';
+import { locateSide, newLocation } from '../sim/track.js';
 
 const D = Math.PI / 180;
 export const RAY_ANGLES = [-75, -40, -15, 0, 15, 40, 75].map((a) => a * D);
@@ -36,7 +36,7 @@ export function castRay(track, x, z, angle, hint) {
   const dx = cos(angle), dz = sin(angle);
   let t = 0, i = hint;
   for (let k = 0; k < 28 && t < RAY_MAX; k++) {
-    locate(track, x + dx * t, z + dz * t, i, probe); i = probe.i;
+    locateSide(track, x + dx * t, z + dz * t, i, probe); i = probe.i;
     const free = track.wall - Math.abs(probe.d);
     if (free < 0.12) break;
     t += free < 0.3 ? 0.3 : free;

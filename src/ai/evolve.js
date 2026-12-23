@@ -90,7 +90,9 @@ export function evaluate(mean, cfg, seed, gen, from, to) {
     mutate(mean, gs, m >> 1, m & 1 ? -1 : 1, sigma, scratch);
     let f = 0; for (const [a, b] of les) f += episode(scratch, a, b, cfg);
     if (les.length) f /= les.length;
-    if (cfg.home) f += homeScore(scratch).score / 4;
+    // 'alterna' larga de um lado nas gerações pares e do outro nas ímpares: metade do custo.
+    if (cfg.home === 'alterna') f += homeLap(scratch, gen & 1 ? -1.9 : 0).score;
+    else if (cfg.home) f += homeScore(scratch).score / 4;
     out.push(f);
   }
   return out;

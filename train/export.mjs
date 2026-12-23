@@ -39,10 +39,14 @@ const firstDone = serra.find((q) => q.finished)?.gen ?? 20, story = [...new Set(
 const p = profileNet(weights), roads = TEST.slice(0, 8), lapAll = (mask) => summary(roads.map((id) => ({ ...lapWith(weights, mask, roadFor(id)), road: id })));
 const ablation = SENSORS.map((s, i) => { const m = newMask(p); m.inOff[i] = 1; return { id: s.id, name: s.name, ...r3(lapAll(m)) }; });
 // A Lenda da Serra: rede treinada na própria pista do jogo. Fica fora da tabela de generalização.
-const cup = load('torneio'), L = cup ?? load('lenda'); let champion = null;
+// Vale a volta limpa mais rápida entre todas as linhagens.
+const lines = ['lenda', 'torneio-1', 'rapida', 'torneio-2', 'torneio-3', 'torneio-4'], tries = lines.map(load).filter((q) => q?.best?.w), L = tries.reduce((a, b) => (!a || b.best.time < a.best.time ? b : a), null);
+const lapsOf = (q) => q.laps ?? (q.curve.length - 1) * q.cfg.pairs * 2 * (q.cfg.home === true ? 2 : 1), story2 = []; let run = 0, record = 1e9;
+for (const q of tries) { const steps = q.log ? q.log.map((x) => [x.laps, x.best]) : q.curve.filter((_, i) => i % 5 === 0).map((c) => [lapsOf(q) * c[0] / (q.curve.length - 1), c[1] || 1e9]); for (const [n, t] of steps) { if (t < record) { record = t; story2.push([Math.round(run + n), +t.toFixed(2)]); } } run += lapsOf(q); }
+if (story2.length) story2.push([Math.round(run), +record.toFixed(2)]); let champion = null;
 if (L?.best?.w) {
   const w = net(L.best), q = exam(w, false, ['serra'])[0], t = summary(exam(w, false, TEST));
-  champion = { laps: cup?.laps ?? 0, families: cup?.families ?? 1, log: (cup?.log ?? []).map((q) => [q.laps, q.best]), time: +q.time.toFixed(2), hits: q.hits, drift: +q.drift.toFixed(1), top: +q.top.toFixed(0), test: r3(t), w: L.best.w };
+  champion = { laps: Math.round(run), from: L.name, log: story2, time: +q.time.toFixed(2), hits: q.hits, drift: +q.drift.toFixed(1), top: +q.top.toFixed(0), test: r3(t), w: L.best.w };
   console.log('Lenda da Serra', { ...champion, w: undefined, log: undefined });
 }
 const out = { champion, seed: main.seed, cfg: main.cfg, seconds: main.seconds, episodes: main.episodes, chosen: main.chosen, table, seeds, levels, story, ablation: { base: r3(lapAll(null)), rows: ablation }, curve: main.curve, checkpoints: main.checkpoints };

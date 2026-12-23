@@ -93,6 +93,23 @@ export function locate(track, x, z, hint, out) {
   return out;
 }
 
+// Só o deslocamento lateral, com exatamente as mesmas contas de locate. É o que os raios precisam.
+export function locateSide(track, x, z, hint, out) {
+  let i = hint < 0 ? 0 : hint > track.n - 2 ? track.n - 2 : hint, u = 0, dir = 0;
+  const X = track.x, Z = track.z, TX = track.tx, TZ = track.tz, K = track.kappa, last = track.n - 2;
+  for (let k = 0; k < 64; k++) {
+    const dx = x - X[i], dz = z - Z[i], stretch = 1 - K[i] * (dz * TX[i] - dx * TZ[i]);
+    u = (dx * TX[i] + dz * TZ[i]) / (stretch > 0.2 ? stretch : 0.2);
+    if (u >= 1 && i < last && dir >= 0) { i++; dir = 1; }
+    else if (u < 0 && i > 0 && dir <= 0) { i--; dir = -1; }
+    else break;
+  }
+  const f = u < 0 ? 0 : u > 1 ? 1 : u, psi = track.psi[i] + K[i] * f;
+  out.i = i;
+  out.d = (x - (X[i] + (X[i + 1] - X[i]) * f)) * -sin(psi) + (z - (Z[i] + (Z[i + 1] - Z[i]) * f)) * cos(psi);
+  return out;
+}
+
 export function relHeading(yaw, psi) {
   return wrap(yaw - psi);
 }
