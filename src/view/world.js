@@ -65,7 +65,7 @@ export function buildWorld(parent, track) {
     }
     if (w === 0) return { y: natural, near: 1e3, inside: false };
     near = Math.sqrt(near);
-    if (ni > HILL) { const roof = track.y[ni] + 9.6 + Math.min(9, (ni - HILL) * 0.09) + (noise2(x * 0.09, z * 0.09) - 0.5) * 1.6; return { y: roof + (Math.max(natural, roof - 6) - roof) * step(13, 60, near), near, inside: true, s: ni }; }
+    if (ni > HILL) { const deep = Math.min(1, (ni - HILL) / 16), roof = track.y[ni] + Math.max(8.4, 9.6 + Math.min(14, (ni - HILL) * 0.16) + (noise2(x * 0.045, z * 0.045) - 0.42) * 9 * deep + (noise2(x * 0.16, z * 0.16) - 0.5) * 2.2); return { y: roof + (Math.max(natural, roof - 6) - roof) * step(13, 60, near), near, inside: true, s: ni }; }
     const flat = h / w - 0.5 - step(5.5, 9, near) * 0.3;
     return { y: Math.min(cap, flat + (natural - flat) * step(7.5, 44, near)), near, inside: false, s: ni };
   }
@@ -210,10 +210,12 @@ export function buildWorld(parent, track) {
   const spots = [];
   for (let k = 0; k < 60000 && spots.length < 7000; k++) {
     const x = ax + rand() * (bx - ax), z = az + rand() * (bz - az), q = ground(x, z);
-    if (q.near < (q.inside ? 13 : 9.5) || (Math.abs(q.s - track.finishS + 8) < 24 && q.near < 19) || (q.near > 60 && rand() < 0.72) || q.near < 14 && rand() < 0.4) continue;
+    if ((q.inside ? q.s < track.finishS + 9 && q.near < 19 : q.near < 9.5 || (q.s > track.finishS - 32 && q.near < 19)) || (q.near > 60 && rand() < 0.72) || q.near < 14 && rand() < 0.4) continue;
     if (noise2(x * 0.03, z * 0.03) < 0.3) continue;
     spots.push([x, q.y, z]);
   }
+  // Bosque fechado sobre o túnel, para o morro da chegada não ficar pelado.
+  for (let k = 0; k < 420; k++) { const i = track.finishS + 9 + Math.floor(Math.pow(rand(), 1.5) * 150), d = (rand() * 2 - 1) * 34, p = at(Math.min(track.n - 1, i), d), q = ground(p[0], p[2]); if (q.inside) spots.push([p[0], q.y, p[2]]); }
   const forest = new THREE.InstancedMesh(tree.geometry(), nightMaterial(), spots.length);
   const glow = new Float32Array(spots.length * 3), m = new THREE.Matrix4(), e = new THREE.Euler(), quat = new THREE.Quaternion();
   spots.forEach((s, k) => {

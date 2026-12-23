@@ -74,9 +74,16 @@ export function buildTunnel(track, at, ground) {
   const f = [track.tx[s0], track.tz[s0]], sd = [-track.tz[s0], track.tx[s0]], slab = [0.16, 0.155, 0.19], dark = [0.03, 0.03, 0.04];
   face.box(flat(0, 9.05, -0.25), f, sd, 0.55, 0.26, 12.9, slab); for (const k of [-1, 1]) { face.box(flat(k * 12.2, 4.2, -0.2), f, sd, 0.45, 4.7, 0.5, slab); face.box(flat(k * 7.1, 3.0, -0.12), f, sd, 0.3, 5.7, 0.3, slab); for (const h of [1.6, 3.4, 5.2, 7.0]) face.box(flat(k * 9.7, h, 0), f, sd, 0.03, 0.03, 2.3, dark); }
   // Morro por cima do túnel: fecha o vão que o terreno deixa no corredor da pista.
-  const hill = new Mesher(() => [0, 0, 0]), rows = [-13, -10, -7, -3.5, 0, 3.5, 7, 10, 13];
-  const crown = (i, d) => { const p = at(i, d), g = ground ? ground(p[0], p[2]) : null, base = track.y[i] + 8.1, y = g && g.inside ? Math.max(base, g.y + (Math.abs(d) < 9 ? 0.12 : 0.02)) : base; return [p[0], i < s0 + 6 ? base + (y - base) * Math.max(0, (i - s0) / 6) : y, p[2]]; };
-  for (let i = s0; i + 3 <= end; i += 3) for (let k = 0; k + 1 < rows.length; k++) { const t = 0.75 + 0.5 * Math.abs(Math.sin(i * 12.9 + k * 78.2)); hill.quad(crown(i, rows[k]), crown(i + 3, rows[k]), crown(i + 3, rows[k + 1]), crown(i, rows[k + 1]), [0.030 * t, 0.046 * t, 0.042 * t]); }
+  const hill = new Mesher(() => [0, 0, 0]), half = 15, D = 1.5, cols = half * 2 / D + 1, len = Math.floor((end - s0) / 2);
+  const top = (i, d) => { const p = at(Math.min(end, i), d), g = ground ? ground(p[0], p[2]) : null, base = track.y[Math.min(end, i)] + 8.2, y = g && g.inside ? Math.max(base, g.y + (Math.abs(d) < 9 ? 0.14 : 0.03)) : base; return base + (y - base) * Math.min(1, Math.max(0, (i - s0) / 6)); };
+  const H = []; for (let r = 0; r <= len; r++) for (let c = 0; c < cols; c++) H.push(top(s0 + r * 2, -half + c * D));
+  for (let r = 0; r <= len; r++) for (let c = 0; c < cols; c++) {
+    const i = Math.min(end, s0 + r * 2), d = -half + c * D, h = (a, b) => H[Math.min(len, Math.max(0, a)) * cols + Math.min(cols - 1, Math.max(0, b))], ds = (h(r - 1, c) - h(r + 1, c)) / 4, dd = (h(r, c - 1) - h(r, c + 1)) / (2 * D), l = Math.hypot(ds, 1, dd), p = at(i, d), tx = track.tx[i], tz = track.tz[i];
+    // Relvado irregular: a cor varia devagar, sem listras.
+    const t = 0.72 + 0.34 * (Math.sin(p[0] * 0.31) * Math.sin(p[2] * 0.27 + 1.7) * 0.5 + 0.5) + 0.18 * Math.abs(Math.sin(p[0] * 12.9 + p[2] * 78.2));
+    hill.vertex([p[0], h(r, c), p[2]], [(tx * ds - tz * dd) / l, 1 / l, (tz * ds + tx * dd) / l], [0.030 * t, 0.046 * t, 0.042 * t]);
+    if (r && c) { const a = (r - 1) * cols + c - 1, b = a + cols; hill.i.push(a, a + 1, b + 1, a, b + 1, b); }
+  }
   // Telhadinho de telha japonesa sobre a fachada: duas águas, cumeeira e pontas viradas para cima.
   const tile = [0.050, 0.055, 0.085], ridge = [0.12, 0.12, 0.17], W = 14.2, N = 28, lift = (u) => Math.pow(Math.abs(u), 5) * 0.75;
   const eave = (u, a, h) => flat(u * W, h + lift(u), a);
